@@ -54,7 +54,7 @@ export function checkDraft(raw: unknown, context: RefundContext) {
     return ask("order");
   }
   if (orderEvidence && !hasId(orderEvidence.quote.toLowerCase(), order.id.toLowerCase())) {
-    return manualReview("different_order_reference");
+    return { type: "lookup_order" as const, intent, evidence: orderEvidence, action };
   }
   if (intent === "refund_status") return { type: "refund_status" as const, action };
 

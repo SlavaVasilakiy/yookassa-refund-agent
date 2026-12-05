@@ -2,11 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { z } from "zod";
-import { createAliceAgent } from "../agent/alice.ts";
-import { reviewPayment } from "../mcp/yookassa.ts";
-import { openOrderRegistry } from "../orders/registry.ts";
-import { configuredReceiptReader } from "../yookassa/rest-config.ts";
-import { prepareRefund } from "./prepare.ts";
+import { liveIntake } from "./live-intake.ts";
 import { openRefundQueue, SubmissionConflict } from "./queue.ts";
 
 const request = z.strictObject({
@@ -43,27 +39,15 @@ if (!filename || !accountId || !key?.trim() || !folder?.trim() || !token?.trim()
       if (existing) {
         console.info(JSON.stringify(existing, null, 2));
       } else {
-        const agent = createAliceAgent(key.trim(), folder.trim());
-        const registry = openOrderRegistry();
+        const intake = liveIntake({ key: key.trim(), folder: folder.trim(), mcpToken: token.trim() });
         try {
-          const result = await prepareRefund(
-            { order: null, customerMessages },
-            agent,
-            id => reviewPayment(token.trim(), id),
-            async (reference, withItems) => {
-              const link = registry.resolve(accountId, reference);
-              if (!link) return null;
-
-              const lines = withItems ? await configuredReceiptReader().readLines(link.paymentId) : [];
-              return { ...link, lines };
-            },
-          );
+          const { result } = await intake.process(accountId, customerMessages, null);
           const output = queue && submission && result.type === "refund_request"
             ? queue.enqueue(submission, result)
             : result;
           console.info(JSON.stringify(output, null, 2));
         } finally {
-          registry.close();
+          intake.close();
         }
       }
     } finally {

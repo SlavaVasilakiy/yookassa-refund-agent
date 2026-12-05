@@ -58,7 +58,8 @@ test("does not substitute the available order for another order named by the cus
   const result = checkDraft(extraction, {
     ...context, order: { ...context.order!, id: "unrelated-order" },
   });
-  assert.deepEqual(result, { type: "manual_review", reason: "different_order_reference" });
+  assert.equal(result.type, "lookup_order");
+  assert.deepEqual(result.evidence, extraction.order);
 });
 
 test("collects missing product and reason in one turn", () => {

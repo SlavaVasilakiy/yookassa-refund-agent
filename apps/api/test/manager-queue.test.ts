@@ -83,5 +83,6 @@ test("the manager API requires the manager token and lists summaries without tra
     assert.equal(forbidden.statusCode, 401);
   } finally {
     await app.close();
+    queue.close();
   }
 });

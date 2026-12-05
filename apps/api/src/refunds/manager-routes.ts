@@ -50,5 +50,4 @@ export function registerManagerRoutes(app: FastifyInstance, { queue, token }: Ma
     });
   }, { prefix: "/api/manager" });
 
-  app.addHook("onClose", async () => { queue.close(); });
 }

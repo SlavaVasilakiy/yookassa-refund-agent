@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
 import { openLocalDatabase } from "../storage/sqlite.ts";
 import type { ManagerRefundRequest } from "./contracts.ts";
 
@@ -28,8 +29,7 @@ function details(row: StoredRequest): QueuedRefundRequest {
   return { ...request, id: row.id, createdAt: row.createdAt };
 }
 
-export function openRefundQueue(path?: string) {
-  const db = openLocalDatabase("refunds.sqlite", path);
+export function createRefundQueue(db: DatabaseSync) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS refund_requests (
       id TEXT PRIMARY KEY,
@@ -88,10 +88,12 @@ export function openRefundQueue(path?: string) {
       const row = byId.get(id) as StoredRequest | undefined;
       return row ? details(row) : null;
     },
-    close() {
-      db.close();
-    },
   };
 }
 
-export type RefundQueue = ReturnType<typeof openRefundQueue>;
+export function openRefundQueue(path?: string) {
+  const db = openLocalDatabase("refunds.sqlite", path);
+  return { ...createRefundQueue(db), close: () => db.close() };
+}
+
+export type RefundQueue = ReturnType<typeof createRefundQueue>;

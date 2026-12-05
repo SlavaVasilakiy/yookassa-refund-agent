@@ -81,7 +81,7 @@ test("resolve requires a verified quote and reads the payment linked to the same
       return { payment: { ...payment, amountKopecks: 77000 }, history: { ...history, refunds: [] } };
     },
     async (reference, withItems) => {
-      assert.equal(reference, quotedOrder.quote);
+      assert.deepEqual(reference, quotedOrder);
       assert.equal(withItems, true);
       return context.order;
     },

@@ -5,7 +5,7 @@ import type {
   Evidence, ManagerRefundRequest, PaymentReview, RefundContext, TrustedOrder,
 } from "./contracts.ts";
 
-type OrderLookup = (reference: string, withItems: boolean) => Promise<TrustedOrder | null>;
+type OrderLookup = (reference: Evidence, withItems: boolean) => Promise<TrustedOrder | null>;
 
 export async function prepareRefund(
   context: RefundContext,
@@ -29,13 +29,13 @@ export async function prepareRefund(
 
   let order = context.order;
   let result = await interpret(order);
-  let orderReference: Evidence | null = null;
+  let orderReference = context.orderReference ?? null;
 
   if (result.type === "lookup_order") {
-    if (!lookupOrder) return manualReview("order_not_verified");
+    if (!lookupOrder) return manualReview(order ? "different_order_reference" : "order_not_verified");
     const { intent, evidence, action } = result;
     try {
-      order = await lookupOrder(evidence.quote, intent === "return_item");
+      order = await lookupOrder(evidence, intent === "return_item");
     } catch {
       return { ...manualReview("order_source_unavailable"), orderReference: evidence };
     }

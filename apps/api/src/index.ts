@@ -9,6 +9,7 @@ const manager = rawToken ? {
   queue: openRefundQueue(),
 } : undefined;
 const app = createApp(manager);
+if (manager) app.addHook("onClose", async () => { manager.queue.close(); });
 const address = await app.listen({ host: "127.0.0.1", port });
 
 console.info(`API listening on ${address}`);

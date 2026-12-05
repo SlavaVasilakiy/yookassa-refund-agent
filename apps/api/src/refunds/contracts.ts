@@ -23,6 +23,7 @@ export interface TrustedOrder {
 
 export interface RefundContext {
   order: TrustedOrder | null;
+  orderReference?: Evidence;
   customerMessages: readonly CustomerMessage[];
 }
 
