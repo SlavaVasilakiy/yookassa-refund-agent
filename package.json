@@ -1,14 +1,20 @@
 {
   "name": "yookassa-refund-agent",
   "private": true,
-  "workspaces": ["apps/api", "apps/web"],
-  "engines": { "node": ">=24" },
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev:api": "npm run dev -w @refund/api",
     "dev:web": "npm run dev -w @refund/web",
     "typecheck": "npm run typecheck --workspaces",
     "test:api": "npm test -w @refund/api",
-    "mcp:payment": "npm run mcp:payment -w @refund/api --"
+    "mcp:payment": "npm run mcp:payment -w @refund/api --",
+    "refund:prepare": "npm run refund:prepare -w @refund/api --"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

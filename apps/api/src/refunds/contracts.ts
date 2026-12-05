@@ -49,3 +49,26 @@ export interface RefundDraft {
     reason: Evidence;
   };
 }
+
+export type RefundHistory =
+  | { status: "available"; refunds: RefundRecord[] }
+  | { status: "unavailable"; reason: "forbidden" | "unsupported" | "lookup_failed" };
+
+export interface RefundRecord {
+  id: string;
+  status: "pending" | "succeeded" | "canceled";
+  amountKopecks: number;
+}
+
+export interface PaymentReview {
+  payment: PaymentSnapshot;
+  history: RefundHistory;
+}
+
+export interface ManagerRefundRequest extends RefundDraft {
+  type: "refund_request";
+  status: "needs_review";
+  payment: PaymentSnapshot;
+  history: RefundHistory;
+  customerMessages: readonly CustomerMessage[];
+}
