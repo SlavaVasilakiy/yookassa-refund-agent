@@ -1,3 +1,13 @@
+export interface Evidence {
+  messageId: string;
+  quote: string;
+}
+
+export interface CustomerMessage {
+  id: string;
+  text: string;
+}
+
 export interface OrderLine {
   id: string;
   title: string;
@@ -5,16 +15,15 @@ export interface OrderLine {
   unitPriceKopecks: number;
 }
 
+export interface TrustedOrder {
+  id: string;
+  paymentId: string;
+  lines: readonly OrderLine[];
+}
+
 export interface RefundContext {
-  order: {
-    id: string;
-    paymentId: string;
-    lines: readonly OrderLine[];
-  };
-  customerMessages: readonly {
-    id: string;
-    text: string;
-  }[];
+  order: TrustedOrder | null;
+  customerMessages: readonly CustomerMessage[];
 }
 
 export interface PaymentSnapshot {
@@ -23,17 +32,20 @@ export interface PaymentSnapshot {
   amountKopecks: number;
 }
 
-export interface ManagerRefundRequest {
-  status: "needs_review";
+export interface RefundDraft {
   orderId: string;
-  paymentId: string;
   lines: {
     lineId: string;
     title: string;
     quantity: number;
     amountKopecks: number;
+    item: Evidence;
+    quantitySource: Evidence | null;
   }[];
   requestedKopecks: number;
-  reason: string;
-  evidence: { messageId: string; quote: string };
+  evidence: {
+    action: Evidence;
+    order: Evidence | null;
+    reason: Evidence;
+  };
 }

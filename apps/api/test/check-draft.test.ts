@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkDraft } from "../src/harness/check-draft.ts";
-import type { PaymentSnapshot, RefundContext } from "../src/refunds/contracts.ts";
+import type { RefundContext } from "../src/refunds/contracts.ts";
 
 const context: RefundContext = {
   order: {
@@ -9,50 +9,62 @@ const context: RefundContext = {
     paymentId: "example-payment",
     lines: [{ id: "item-1", title: "Книга", quantity: 2, unitPriceKopecks: 78000 }],
   },
-  customerMessages: [{ id: "message-1", text: "Хочу вернуть одну книгу. Помята обложка." }],
+  customerMessages: [
+    { id: "u1", text: "Хочу вернуть книгу из заказа example-order." },
+    { id: "u2", text: "Одну. Помята обложка." },
+  ],
 };
 
-const payment: PaymentSnapshot = {
-  id: "example-payment",
-  status: "succeeded",
-  amountKopecks: 156000,
+const source = (messageId: string, quote: string) => ({ messageId, quote });
+const extraction = {
+  intent: "return_item",
+  action: source("u1", "Хочу вернуть"),
+  order: source("u1", "example-order"),
+  items: [{
+    lineId: "item-1",
+    quantity: 1,
+    item: source("u1", "книгу"),
+    quantitySource: source("u2", "Одну"),
+  }],
+  reason: source("u2", "Помята обложка"),
 };
 
-const draft = {
-  type: "prepare_refund",
-  lines: [{ lineId: "item-1", quantity: 1 }],
-  reason: "Помята обложка.",
-  evidence: { messageId: "message-1", quote: "Хочу вернуть одну книгу." },
-};
-
-test("computes the partial amount from the order and requires manager review", () => {
-  const result = checkDraft(draft, context, payment);
-  assert.equal(result.type, "refund_request");
-  assert.equal(result.request.status, "needs_review");
-  assert.equal(result.request.requestedKopecks, 78000);
-  assert.equal(result.request.paymentId, payment.id);
+test("combines separate verified quotations across turns and prices from the order", () => {
+  const result = checkDraft(extraction, context);
+  assert.equal(result.type, "draft");
+  assert.equal(result.draft.requestedKopecks, 78000);
+  assert.equal(result.draft.evidence.reason.messageId, "u2");
+  assert.deepEqual(result.draft.lines[0].quantitySource, source("u2", "Одну"));
 });
 
-test("does not prepare a refund using language that the customer did not write", () => {
-  assert.deepEqual(checkDraft({
-    ...draft, evidence: { ...draft.evidence, quote: "Хочу вернуть две книги." },
-  }, context, payment), { type: "manual_review", reason: "unverified_quote" });
-});
-
-test("rejects duplicate order lines instead of adding their amounts twice", () => {
-  assert.deepEqual(checkDraft({
-    ...draft, lines: [draft.lines[0], draft.lines[0]],
-  }, context, payment), { type: "manual_review", reason: "invalid_order_selection" });
-});
-
-test("requires a successful payment linked to the same order", () => {
-  assert.deepEqual(checkDraft(draft, context, { ...payment, id: "another-payment" }), {
-    type: "manual_review", reason: "payment_unconfirmed",
+test("rejects a quote that the customer did not write", () => {
+  assert.deepEqual(checkDraft({ ...extraction, reason: source("u2", "брак") }, context), {
+    type: "manual_review", reason: "unverified_quote",
   });
 });
 
-test("rejects a requested amount above the verified payment total", () => {
-  assert.deepEqual(checkDraft(draft, context, { ...payment, amountKopecks: 100 }), {
-    type: "manual_review", reason: "invalid_requested_amount",
+test("clarifies quantity when the cited count disagrees with the selected count", () => {
+  const result = checkDraft({
+    ...extraction, items: [{ ...extraction.items[0], quantity: 2 }],
+  }, context);
+  assert.equal(result.type, "clarify");
+  assert.deepEqual(result.missing, ["quantity"]);
+});
+
+test("does not substitute the available order for another order named by the customer", () => {
+  const result = checkDraft(extraction, {
+    ...context, order: { ...context.order!, id: "unrelated-order" },
   });
+  assert.deepEqual(result, { type: "manual_review", reason: "different_order_reference" });
+});
+
+test("collects missing product and reason in one turn", () => {
+  const result = checkDraft({ ...extraction, items: [], reason: null }, context);
+  assert.equal(result.type, "clarify");
+  assert.deepEqual(result.missing, ["product", "reason"]);
+});
+
+test("routes a status question away from preparation of a new refund", () => {
+  const result = checkDraft({ ...extraction, intent: "refund_status" }, context);
+  assert.equal(result.type, "refund_status");
 });
