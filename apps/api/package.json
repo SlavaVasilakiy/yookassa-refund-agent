@@ -1,0 +1,16 @@
+{
+  "name": "@refund/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=../../.env src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test",
+    "mcp:payment": "node --env-file-if-exists=../../.env src/mcp/read-payment.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "fastify": "^5.12.8",
+    "zod": "^4.0.0"
+  }
+}
