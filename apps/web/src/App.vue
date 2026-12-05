@@ -91,6 +91,7 @@ const fieldLabel: Record<string, string> = {
         </div>
         <p class="order">{{ shortId(detail.id) }}<template v-if="detail.orderId"> · {{ detail.orderId }}</template></p>
         <p v-if="detail.reason === 'customer_requested_handoff'">Клиент попросил подключить менеджера.</p>
+        <p v-else-if="detail.reason === 'refund_history_unavailable'">Нужно проверить историю возвратов в ЮKassa.</p>
         <ul v-if="lines.length" class="lines">
           <li v-for="line in lines" :key="line.lineId">
             <span>{{ line.title }}</span><span>{{ line.quantity === null ? "Количество уточняется" : line.quantity + ' шт.' }}</span>

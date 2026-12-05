@@ -24,7 +24,16 @@ export function liveIntake({ agent, mcpToken }: IntakeOptions) {
       const result = await prepareRefund(
         { order: current?.order ?? null, orderReference: current?.reference, customerMessages },
         agent,
-        id => reviewPayment(mcpToken, id),
+        async (id, orderId) => {
+          const review = await reviewPayment(mcpToken, id);
+          if (review.history.status === "available") return review;
+          try {
+            const history = await configuredReceiptReader().readRefundHistory(orderId, id);
+            return { ...review, history };
+          } catch {
+            return review;
+          }
+        },
         async (reference, withItems) => {
           current = null;
           const link = registry.resolve(accountId, reference.quote);

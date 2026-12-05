@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { OrderLine } from "../refunds/contracts.ts";
+import { readRefundPages } from "./refund-history.ts";
 import { rubles } from "./rub.ts";
 
 const idSchema = z.uuid();
@@ -114,5 +115,15 @@ export function createReceiptReader(shopId: string, secret: string) {
     };
   }
 
-  return { readLines, verifyPaymentLink, readPayment };
+  async function readRefundHistory(orderId: string, paymentId: string) {
+    const id = idSchema.parse(paymentId);
+    await linkedPayment(orderId, id);
+    return readRefundPages(id, cursor => {
+      const query = new URLSearchParams({ payment_id: id, limit: "100" });
+      if (cursor) query.set("cursor", cursor);
+      return get("refunds", query);
+    });
+  }
+
+  return { readLines, verifyPaymentLink, readPayment, readRefundHistory };
 }

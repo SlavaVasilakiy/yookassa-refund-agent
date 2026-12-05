@@ -10,7 +10,7 @@ type OrderLookup = (reference: Evidence, withItems: boolean) => Promise<TrustedO
 export async function prepareRefund(
   context: RefundContext,
   agent: RefundAgent,
-  reviewPayment: (paymentId: string) => Promise<PaymentReview>,
+  reviewPayment: (paymentId: string, orderId: string) => Promise<PaymentReview>,
   lookupOrder?: OrderLookup,
 ) {
   const { customerMessages } = context;
@@ -55,7 +55,7 @@ export async function prepareRefund(
 
   let review: PaymentReview;
   try {
-    review = await reviewPayment(order.paymentId);
+    review = await reviewPayment(order.paymentId, order.id);
   } catch {
     return { ...manualReview("payment_lookup_failed"), intake: result };
   }
@@ -63,6 +63,9 @@ export async function prepareRefund(
   const { payment, history } = review;
   if (payment.id !== order.paymentId) return { ...manualReview("payment_mismatch"), intake: result };
   if (result.type === "refund_status") {
+    if (history.status === "unavailable") {
+      return { ...manualReview("refund_history_unavailable"), orderId: order.id, payment };
+    }
     return { ...result, orderId: order.id, payment, history };
   }
   if (payment.status !== "succeeded") {

@@ -5,6 +5,7 @@ import type { CollectedRefundFacts, CustomerMessage, PaymentSnapshot } from "../
 import type { RefundHandoffs } from "../refunds/handoffs.ts";
 import type { KnownOrder, RefundIntake } from "../refunds/live-intake.ts";
 import type { RefundQueue } from "../refunds/queue.ts";
+import { describeRefundStatus } from "../refunds/status.ts";
 import type { ChatReply, ChatTurn, Conversations } from "./conversations.ts";
 
 export interface ChatRoutes {
@@ -29,8 +30,11 @@ function publicTurn({ message, reply }: ChatTurn) {
   return { message, reply };
 }
 
-function transferred(requestId: string) {
-  return { type: "transferred" as const, text: "Обращение и переписка переданы менеджеру.", requestId };
+function transferred(requestId: string, reason: string) {
+  const text = reason === "refund_history_unavailable"
+    ? "Не удалось проверить историю возвратов в ЮKassa. Обращение передано менеджеру."
+    : "Обращение и переписка переданы менеджеру.";
+  return { type: "transferred" as const, text, requestId };
 }
 
 export function registerChatRoutes(app: FastifyInstance, { storeToken, conversations, intake, queue, handoffs }: ChatRoutes) {
@@ -66,7 +70,7 @@ export function registerChatRoutes(app: FastifyInstance, { storeToken, conversat
         id: current.id,
         closed: Boolean(current.closed),
         turns: current.turns.map(publicTurn),
-        handoff: handoff ? transferred(handoff.id) : null,
+        handoff: handoff ? transferred(handoff.id, handoff.reason) : null,
       };
     });
 
@@ -75,10 +79,10 @@ export function registerChatRoutes(app: FastifyInstance, { storeToken, conversat
       messages: readonly CustomerMessage[],
       knownOrder: KnownOrder | null,
       reason: string,
-      details?: { facts?: CollectedRefundFacts; payment?: PaymentSnapshot },
+      details?: { orderId?: string; facts?: CollectedRefundFacts; payment?: PaymentSnapshot },
     ) {
       const lastTurn = current.turns.at(-1);
-      const orderId = knownOrder?.order.id ?? details?.facts?.orderId ?? null;
+      const orderId = knownOrder?.order.id ?? details?.orderId ?? details?.facts?.orderId ?? null;
       const lastFacts = lastTurn?.collected?.orderId === orderId ? lastTurn?.collected : null;
       const handoff = handoffs.enqueue(current.id, {
         type: "manual_handoff",
@@ -91,14 +95,14 @@ export function registerChatRoutes(app: FastifyInstance, { storeToken, conversat
         payment: details?.payment,
         customerMessages: messages,
       });
-      return transferred(handoff.id);
+      return transferred(handoff.id, reason);
     }
 
     chat.post("/chat/conversations/:id/handoff", async (request, reply) => {
       const current = session(request.params, request.headers.authorization);
       if (!current) return reply.code(404).send({ error: "conversation_not_found" });
       const existing = handoffs.getByConversation(current.id);
-      if (existing) return transferred(existing.id);
+      if (existing) return transferred(existing.id, existing.reason);
       if (current.closed) return reply.code(409).send({ error: "conversation_closed" });
       const messages = current.turns.map(turn => turn.message);
       const result = conversations.close(current.id, current.version, current.knownOrder,
@@ -146,12 +150,9 @@ export function registerChatRoutes(app: FastifyInstance, { storeToken, conversat
               : { type: "clarify", missing: result.missing, text: result.question };
           }
           if (result.type === "refund_status") {
-            const confirmedRefund = result.history.status === "available" &&
-              result.history.refunds.some(refund => refund.status === "succeeded");
             return {
               type: "refund_status",
-              text: confirmedRefund ? "По платежу есть подтверждённый возврат."
-                : "Статус возврата пока не подтверждён.",
+              text: describeRefundStatus(result.orderId, result.history.refunds),
             };
           }
           if (result.type === "manual_review") {
@@ -162,7 +163,9 @@ export function registerChatRoutes(app: FastifyInstance, { storeToken, conversat
               reason: draft.evidence.reason,
             };
             return forward(current, messages, knownOrder, result.reason, {
-              facts, payment: "payment" in result ? result.payment : undefined,
+              orderId: "orderId" in result ? result.orderId : undefined,
+              facts,
+              payment: "payment" in result ? result.payment : undefined,
             });
           }
           return { type: "no_action", text: "Если нужна помощь с возвратом, напишите, что хотите сделать." };

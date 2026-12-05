@@ -1,7 +1,8 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { z } from "zod";
-import type { PaymentReview, PaymentSnapshot, RefundHistory, RefundRecord } from "../refunds/contracts.ts";
+import type { PaymentReview, PaymentSnapshot, RefundHistory } from "../refunds/contracts.ts";
+import { readRefundPages } from "../yookassa/refund-history.ts";
 import { rubles } from "../yookassa/rub.ts";
 
 const endpoint = new URL("https://mcp.yookassa.ru");
@@ -11,16 +12,6 @@ const paymentResponse = z.object({
   id: z.string(),
   status: z.enum(["pending", "waiting_for_capture", "succeeded", "canceled"]),
   amount: rubles,
-});
-
-const refundPage = z.object({
-  next_cursor: z.string().min(1).optional(),
-  items: z.array(z.object({
-    id: z.string().min(1),
-    payment_id: z.string(),
-    status: z.enum(["pending", "succeeded", "canceled"]),
-    amount: rubles,
-  })),
 });
 
 class ToolError extends Error {}
@@ -66,28 +57,11 @@ async function readRefundHistory(client: Client, id: string): Promise<RefundHist
     const tool = ["get_refunds_list", "get_refunds"].find(name => names.has(name));
     if (!tool) return { status: "unavailable", reason: "unsupported" };
 
-    const refunds: RefundRecord[] = [];
-    const seenRefunds = new Set<string>();
-    const seenCursors = new Set<string>();
-    let cursor: string | undefined;
-    for (let page = 0; page < 10; page += 1) {
-      const data = refundPage.parse(await readTool(client, tool, {
-        payment_id: id,
-        limit: 100,
-        ...(cursor ? { next_cursor: cursor } : {}),
-      }));
-      for (const refund of data.items) {
-        if (refund.payment_id !== id || seenRefunds.has(refund.id)) {
-          throw new Error("Refund history mismatch");
-        }
-        seenRefunds.add(refund.id);
-        refunds.push({ id: refund.id, status: refund.status, amountKopecks: refund.amount.value });
-      }
-      if (!data.next_cursor) return { status: "available", refunds };
-      if (seenCursors.has(data.next_cursor)) throw new Error("Repeated refund cursor");
-      seenCursors.add(data.next_cursor);
-      cursor = data.next_cursor;
-    }
+    return await readRefundPages(id, cursor => readTool(client, tool, {
+      payment_id: id,
+      limit: 100,
+      ...(cursor ? { next_cursor: cursor } : {}),
+    }));
   } catch (error) {
     if (error instanceof ToolError && error.message === "forbidden") {
       return { status: "unavailable", reason: "forbidden" };
