@@ -17,6 +17,7 @@ const context: RefundContext = {
 
 const source = (messageId: string, quote: string) => ({ messageId, quote });
 const extraction = {
+  managerRequest: null,
   intent: "return_item",
   action: source("u1", "Хочу вернуть"),
   order: source("u1", "example-order"),
@@ -75,12 +76,12 @@ test("routes a status question away from preparation of a new refund", () => {
 
 test("requires a manager request to cite the current customer message", () => {
   const message = { id: "u3", text: "Можете соединить меня с оператором?" };
-  const request = { ...extraction, intent: "request_manager", action: source(message.id, message.text) };
+  const request = { ...extraction, managerRequest: source(message.id, message.text), intent: "refund_status" };
   const current = { ...context, order: null, customerMessages: [...context.customerMessages, message] };
   assert.deepEqual(checkDraft(request, current), {
     type: "manual_review", reason: "customer_requested_handoff",
   });
-  assert.equal(checkDraft({ ...request, action: source(message.id, "Позовите менеджера") }, current).type, "clarify");
+  assert.equal(checkDraft({ ...request, managerRequest: source(message.id, "Позовите менеджера") }, current).type, "clarify");
   assert.equal(checkDraft(request, {
     ...current, customerMessages: [...current.customerMessages, { id: "u4", text: "Оператор уже не нужен." }],
   }).type, "clarify");

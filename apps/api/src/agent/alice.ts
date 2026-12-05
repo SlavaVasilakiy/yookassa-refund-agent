@@ -44,7 +44,11 @@ export function createAliceAgent(apiKey: string, folderId: string): RefundAgent 
           },
           messages: [
             { role: "system", content: refundPrompt },
-            { role: "user", content: JSON.stringify({ order: orderContext, messages: customerMessages }) },
+            { role: "user", content: JSON.stringify({
+              latestMessage: customerMessages.at(-1) ?? null,
+              previousMessages: customerMessages.slice(0, -1),
+              order: orderContext,
+            }) },
           ],
         }),
       });

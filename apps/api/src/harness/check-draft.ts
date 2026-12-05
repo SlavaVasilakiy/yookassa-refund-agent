@@ -31,21 +31,21 @@ function manualReview(reason: string) {
 export function checkDraft(raw: unknown, context: RefundContext) {
   const parsed = refundExtraction.safeParse(raw);
   if (!parsed.success) return manualReview("invalid_agent_extraction");
-  const { intent, action, order: orderQuote, reason, items } = parsed.data;
+  const { managerRequest, intent, action, order: orderQuote, reason, items } = parsed.data;
+  const { order, customerMessages } = context;
+  if (managerRequest) {
+    const latest = customerMessages.at(-1);
+    return latest?.id === managerRequest.messageId && managerRequest.quote.trim() && latest.text.includes(managerRequest.quote)
+      ? manualReview("customer_requested_handoff")
+      : ask("intent");
+  }
   const orderEvidence = orderQuote.quote || orderQuote.messageId ? orderQuote : null;
   if (intent === "none") return { type: "no_action" as const };
   if (intent === "ambiguous") return ask("intent");
 
-  const { order, customerMessages } = context;
   const messages = new Map(customerMessages.map(message => [message.id, message.text]));
   function verified(evidence: Evidence | null) {
     return Boolean(evidence?.quote.trim() && messages.get(evidence.messageId)?.includes(evidence.quote));
-  }
-
-  if (intent === "request_manager") {
-    return customerMessages.at(-1)?.id === action.messageId && verified(action)
-      ? manualReview("customer_requested_handoff")
-      : ask("intent");
   }
 
   function locateQuote(evidence: Evidence | null): Evidence | null {

@@ -76,6 +76,7 @@ export interface ManagerRefundRequest extends RefundDraft {
 
 export interface CollectedRefundFacts {
   orderId: string;
+  payment?: PaymentSnapshot;
   lines: {
     lineId: string;
     title: string;

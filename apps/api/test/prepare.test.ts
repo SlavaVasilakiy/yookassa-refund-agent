@@ -13,6 +13,7 @@ const context: RefundContext = {
 };
 
 const extraction = {
+  managerRequest: null,
   intent: "return_item",
   action: { messageId: "u1", quote: "Хочу вернуть" },
   order: { messageId: "", quote: "" },

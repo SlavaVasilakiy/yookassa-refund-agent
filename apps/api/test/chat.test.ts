@@ -145,13 +145,16 @@ test("manual handoff retains verified facts without exposing them in the custome
   }
 });
 
-test("a request for a person in chat creates one handoff and saves the customer's message", async () => {
+test("a request for a person after a status check hands off the verified payment and both messages once", async () => {
   const db = openLocalDatabase("unused", ":memory:");
   const conversations = createConversations(db);
   const queue = createRefundQueue(db);
   const handoffs = createHandoffs(db);
   const chat = conversations.create("account");
-  const message = { id: randomUUID(), text: "Можно мне поговорить с человеком?" };
+  const question = { id: randomUUID(), text: "Когда поступит возврат по заказу order-1?" };
+  const request = { id: randomUUID(), text: "Можно мне поговорить с человеком?" };
+  const payment = { id: "payment-1", status: "succeeded", amountKopecks: 100000 } as const;
+  let paymentChecks = 0;
   const app = createApp({ token: "manager-token", queue, handoffs }, {
     storeToken: "store-token", conversations, queue, handoffs,
     intake: {
@@ -159,29 +162,39 @@ test("a request for a person in chat creates one handoff and saves the customer'
         const result = await prepareRefund({ order: null, customerMessages }, {
           async extract() {
             return {
-              intent: "request_manager", action: { messageId: message.id, quote: message.text },
-              order: { messageId: "", quote: "" }, reason: null, items: [],
+              managerRequest: customerMessages.length === 1 ? null : { messageId: request.id, quote: request.text },
+              intent: "refund_status", action: { messageId: question.id, quote: question.text },
+              order: { messageId: question.id, quote: "order-1" }, reason: null, items: [],
             };
           },
-        }, async () => assert.fail("A request for a person does not require a payment lookup"));
+        }, async () => {
+          paymentChecks += 1;
+          return { payment, history: { status: "available", refunds: [] } };
+        }, async () => ({ id: "order-1", paymentId: payment.id, lines: [] }));
         return { result, knownOrder: null };
       },
     },
   });
 
   try {
-    const send = () => app.inject({
+    const send = (message: typeof request) => app.inject({
       method: "POST", url: `/api/chat/conversations/${chat.id}/messages`,
       headers: { authorization: `Bearer ${chat.token}` }, payload: message,
     });
-    const response = await send();
+    const status = await send(question);
+    assert.equal(status.json().reply.type, "refund_status");
+    assert.equal("collected" in status.json().reply, false);
+    const response = await send(request);
     assert.equal(response.statusCode, 200);
     const { reply } = response.json();
     assert.equal(reply.type, "transferred");
-    assert.deepEqual((await send()).json(), response.json());
+    assert.deepEqual((await send(request)).json(), response.json());
     const handoff = handoffs.get(reply.requestId);
     assert.equal(handoff?.reason, "customer_requested_handoff");
-    assert.deepEqual(handoff?.customerMessages, [message]);
+    assert.equal(handoff?.orderId, "order-1");
+    assert.deepEqual(handoff?.payment, payment);
+    assert.deepEqual(handoff?.customerMessages, [question, request]);
+    assert.equal(paymentChecks, 1);
     assert.equal(conversations.read(chat.id, chat.token)?.closed, 1);
     assert.equal(handoffs.list(10, 0).length, 1);
     assert.equal(queue.list(10, 0).length, 0);

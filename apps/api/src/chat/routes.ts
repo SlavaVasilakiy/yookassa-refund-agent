@@ -82,17 +82,19 @@ export function registerChatRoutes(app: FastifyInstance, { storeToken, conversat
       details?: { orderId?: string; facts?: CollectedRefundFacts; payment?: PaymentSnapshot },
     ) {
       const lastTurn = current.turns.at(-1);
-      const orderId = knownOrder?.order.id ?? details?.orderId ?? details?.facts?.orderId ?? null;
+      const orderId = knownOrder?.order.id ?? details?.orderId ?? details?.facts?.orderId
+        ?? (reason === "customer_requested_handoff" ? lastTurn?.collected?.orderId : null) ?? null;
       const lastFacts = lastTurn?.collected?.orderId === orderId ? lastTurn?.collected : null;
+      const payment = details?.payment ?? lastFacts?.payment;
       const handoff = handoffs.enqueue(current.id, {
         type: "manual_handoff",
         status: "needs_review",
         reason,
         orderId,
-        paymentId: knownOrder?.order.paymentId ?? details?.payment?.id ?? null,
+        paymentId: knownOrder?.order.paymentId ?? payment?.id ?? null,
         missing: lastTurn && "missing" in lastTurn.reply ? lastTurn.reply.missing : [],
         facts: details?.facts ?? lastFacts ?? null,
-        payment: details?.payment,
+        payment,
         customerMessages: messages,
       });
       return transferred(handoff.id, reason);
@@ -127,6 +129,9 @@ export function registerChatRoutes(app: FastifyInstance, { storeToken, conversat
 
       const messages = [...current.turns.map(turn => turn.message), message];
       const { result, knownOrder } = await intake.process(current.accountId, messages, current.knownOrder);
+      const collected = result.type === "refund_status"
+        ? { orderId: result.orderId, payment: result.payment, lines: [], reason: null }
+        : result.type === "clarify" ? result.facts : undefined;
       const saved = conversations.append(
         current.id, current.version, message, knownOrder,
         result.type === "refund_request" || result.type === "manual_review",
@@ -170,7 +175,7 @@ export function registerChatRoutes(app: FastifyInstance, { storeToken, conversat
           }
           return { type: "no_action", text: "Если нужна помощь с возвратом, напишите, что хотите сделать." };
         },
-        result.type === "clarify" ? result.facts : undefined,
+        collected,
       );
       if (saved.type !== "stored") return reply.code(409).send({ error: saved.type });
       return publicTurn(saved.turn);
