@@ -15,6 +15,7 @@ export function useDemo() {
   const selected = ref("");
   const entries = ref<QueueItem[]>([]);
   const detail = ref<ManagerDetail | null>(null);
+  const preparedDemoId = ref("");
   const bubbles = ref<Bubble[]>([]);
   const draft = ref("");
   const busy = ref(false);
@@ -80,6 +81,7 @@ export function useDemo() {
     const type = reply.type === "submitted" ? "refund_request" : reply.type === "transferred" ? "manual_handoff" : null;
     if (type && reply.requestId) {
       closed.value = true;
+      if (type === "refund_request" && running.value === "partial") preparedDemoId.value = reply.requestId;
       await refreshQueue();
       await inspect(type, reply.requestId);
     }
@@ -154,6 +156,7 @@ export function useDemo() {
 
   return {
     credentials, connected, cases, selected, entries, detail, bubbles, draft, busy, error,
-    running, thread, active, connect, inspect, run, send, handoff,
+    running, thread, active, preparedDemoId, connect, inspect, run, send, handoff,
+    loadManualCase: () => demoApi.manualCase(managerToken),
   };
 }

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useDemo } from "./use-demo";
+import ManagerTiming from "./ManagerTiming.vue";
 
 const {
   credentials, connected, cases, selected, entries, detail, bubbles, draft, busy, error,
-  running, thread, active, connect, inspect, run, send, handoff,
+  running, thread, active, preparedDemoId, connect, inspect, run, send, handoff, loadManualCase,
 } = useDemo();
 
 const rubles = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB", maximumFractionDigits: 2 });
@@ -119,7 +120,7 @@ const fieldLabel: Record<string, string> = {
           <p v-if="detail.history?.status === 'unavailable'">История возвратов требует сверки в кабинете.</p>
         </div>
         <div v-if="detail.requestedKopecks !== undefined" class="total">
-          <span>К возврату</span><strong>{{ money(detail.requestedKopecks) }}</strong>
+          <span>Сумма заявки</span><strong>{{ money(detail.requestedKopecks) }}</strong>
         </div>
         <details v-if="detail.customerMessages.length">
           <summary>Переписка клиента</summary>
@@ -130,5 +131,6 @@ const fieldLabel: Record<string, string> = {
           href="https://yookassa.ru/my/payments" target="_blank" rel="noopener noreferrer">Перейти в ЮKassa ↗</a>
       </article>
     </section>
+    <ManagerTiming :load-case="loadManualCase" :assisted-ready="Boolean(preparedDemoId) && detail?.id === preparedDemoId" />
   </main>
 </template>

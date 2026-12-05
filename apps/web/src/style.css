@@ -181,3 +181,14 @@ code { overflow-wrap: anywhere; font-size: .82rem; }
   .chat { min-height: 380px; }
   .thread { flex-basis: 235px; }
 }
+.timing { grid-column: 1 / -1; }
+.timing-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.timing-grid .card { align-content: start; padding-top: .85rem; }
+.stopwatch { font-variant-numeric: tabular-nums; font-size: 1.32rem; }
+.timing-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.timing-actions .ghost { margin: 0; }
+.timing-thread p { margin: .25rem 0; }
+.timing-result { margin-top: 1rem; font-weight: 650; }
+@media (max-width: 680px) {
+  .timing-grid { grid-template-columns: minmax(0, 1fr); }
+}

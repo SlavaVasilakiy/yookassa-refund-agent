@@ -4,6 +4,11 @@ export interface DemoCase {
   description: string;
 }
 
+export interface ManualCase {
+  initial: string;
+  steps: { question: string; answer: string }[];
+}
+
 export interface DemoSession {
   id: string;
   token: string;
@@ -71,6 +76,7 @@ function queuePath(type: QueueItem["type"]) {
 }
 
 export const demoApi = {
+  manualCase: (token: string) => call<ManualCase>("/manager/demo/manual-case", token),
   cases: (token: string) => call<{ items: DemoCase[] }>("/manager/demo/cases", token),
   open: (token: string, caseId: string) => call<DemoSession>("/manager/demo/conversations", token, { caseId }),
   send: (session: DemoSession, id: string, text: string) =>

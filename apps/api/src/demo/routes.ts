@@ -42,6 +42,14 @@ export function registerDemoRoutes(manager: FastifyInstance, config: DemoSetting
     items: cases.map(({ id, title, description }) => ({ id, title, description })),
   }));
 
+  manager.get("/demo/manual-case", async () => ({
+    initial: cases[0].messages[0],
+    steps: [
+      { question: "Подскажите номер заказа.", answer: order },
+      { question: "Какой товар хотите вернуть и почему?", answer: `${item} На товаре пятно.` },
+    ],
+  }));
+
   manager.post("/demo/conversations", { bodyLimit: 4096 }, async (request, reply) => {
     const input = selection.safeParse(request.body);
     const scenario = input.success && cases.find(({ id }) => id === input.data.caseId);
