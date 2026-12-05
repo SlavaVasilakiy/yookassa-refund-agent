@@ -1,0 +1,92 @@
+import { z } from "zod";
+import type { OrderLine } from "../refunds/contracts.ts";
+import { rubles } from "./rub.ts";
+
+const idSchema = z.uuid();
+const receiptPage = z.object({
+  type: z.literal("list"),
+  next_cursor: z.string().min(1).optional(),
+  items: z.array(z.object({
+    id: z.string().min(1),
+    type: z.enum(["payment", "refund"]),
+    payment_id: z.string().optional(),
+    status: z.enum(["pending", "succeeded", "canceled"]),
+    items: z.array(z.unknown()).optional(),
+  })),
+});
+
+const lines = z.array(z.object({
+  description: z.string().trim().min(1),
+  amount: rubles,
+  quantity: z.union([
+    z.int().positive(),
+    z.string().regex(/^\d+(?:\.0+)?$/).transform(Number).pipe(z.int().positive()),
+  ]),
+})).min(1);
+
+const paymentLink = z.object({
+  id: idSchema,
+  recipient: z.object({ account_id: z.string() }),
+  metadata: z.object({ order_id: z.string().min(1) }),
+});
+
+export function createReceiptReader(shopId: string, secret: string) {
+  const authorization = `Basic ${Buffer.from(`${shopId}:${secret}`).toString("base64")}`;
+
+  async function get(path: string, query?: URLSearchParams) {
+    const url = new URL(`https://api.yookassa.ru/v3/${path}`);
+    if (query) url.search = query.toString();
+    const response = await fetch(url, {
+      redirect: "error",
+      headers: { Authorization: authorization },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new Error(`YooKassa REST HTTP ${response.status}`);
+    return await response.json() as unknown;
+  }
+
+  async function readLines(paymentId: string): Promise<OrderLine[]> {
+    const id = idSchema.parse(paymentId);
+    let purchase: { id: string; items: unknown } | undefined;
+    const cursors = new Set<string>();
+    let cursor: string | undefined;
+
+    do {
+      const query = new URLSearchParams({ payment_id: id, limit: "100" });
+      if (cursor) query.set("cursor", cursor);
+      const page = receiptPage.parse(await get("receipts", query));
+      for (const receipt of page.items) {
+        if (receipt.type !== "payment" || receipt.status === "canceled") continue;
+        if (receipt.payment_id !== id || receipt.status !== "succeeded" || purchase) {
+          throw new Error("Unverified purchase receipt");
+        }
+        purchase = { id: receipt.id, items: receipt.items };
+      }
+      cursor = page.next_cursor;
+      if (cursor && (cursors.has(cursor) || cursors.size >= 9)) {
+        throw new Error("Incomplete receipt history");
+      }
+      if (cursor) cursors.add(cursor);
+    } while (cursor);
+
+    if (!purchase) throw new Error("Purchase receipt unavailable");
+    const receiptId = purchase.id;
+    return lines.parse(purchase.items).map((item, index) => ({
+      id: `${receiptId}:${index + 1}`,
+      title: item.description,
+      quantity: item.quantity,
+      unitPriceKopecks: item.amount.value,
+    }));
+  }
+
+  async function verifyPaymentLink(orderId: string, paymentId: string) {
+    const id = idSchema.parse(paymentId);
+    const payment = paymentLink.parse(await get(`payments/${id}`));
+    if (payment.id !== id || payment.recipient.account_id !== shopId ||
+        payment.metadata.order_id.toUpperCase() !== orderId.toUpperCase()) {
+      throw new Error("Payment does not match the order");
+    }
+  }
+
+  return { readLines, verifyPaymentLink };
+}

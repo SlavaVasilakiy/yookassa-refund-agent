@@ -2,14 +2,10 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { z } from "zod";
 import type { PaymentReview, PaymentSnapshot, RefundHistory, RefundRecord } from "../refunds/contracts.ts";
+import { rubles } from "../yookassa/rub.ts";
 
 const endpoint = new URL("https://mcp.yookassa.ru");
 const timeout = 10_000;
-
-const rubles = z.object({
-  value: z.string().regex(/^\d+\.\d{2}$/).transform(value => Number(value.replace(".", ""))).pipe(z.int().nonnegative()),
-  currency: z.literal("RUB"),
-});
 
 const paymentResponse = z.object({
   id: z.string(),
