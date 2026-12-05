@@ -30,8 +30,8 @@ export function registerDemoRoutes(manager: FastifyInstance, config: DemoSetting
     {
       id: "handoff",
       title: "Нужен менеджер",
-      description: "Агент уточняет причину возврата. Ответьте за клиента или нажмите «Позвать менеджера».",
-      messages: [`${order} ${item}`],
+      description: "Клиент называет товар без количества. Ответьте на уточнение или попросите менеджера в чате.",
+      messages: [`${order} Хочу вернуть товар «${config.itemName}».`],
     },
     {
       id: "status",

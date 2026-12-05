@@ -9,9 +9,16 @@ const reason = computed(() => props.detail.evidence?.reason.quote ?? props.detai
 const refunded = computed(() => props.detail.history?.status === "available"
   ? props.detail.history.refunds.reduce((total, refund) => total + (refund.status === "succeeded" ? refund.amountKopecks : 0), 0)
   : null);
+const refundCount = computed(() => props.detail.history?.status === "available" ? props.detail.history.refunds.length : null);
 
 const fieldLabel: Record<string, string> = {
   order: "номер заказа", product: "товар", quantity: "количество", reason: "причина возврата", intent: "действие",
+};
+const historyStatus = {
+  available: "список получен",
+  forbidden: "токену запрещён доступ к списку",
+  unsupported: "инструмент недоступен для этого подключения",
+  lookup_failed: "не удалось получить данные",
 };
 </script>
 
@@ -33,7 +40,7 @@ const fieldLabel: Record<string, string> = {
     <p v-if="reason"><strong>Причина</strong> {{ reason }}</p>
     <p v-if="detail.missing?.length"><strong>Нужно уточнить</strong> {{ detail.missing.map(field => fieldLabel[field] ?? field).join(", ") }}</p>
     <div v-if="detail.payment" class="payment">
-      <strong>ЮKassa MCP</strong>
+      <strong>Платёж ЮKassa</strong>
       <p>{{ detail.payment.status === "succeeded" ? "Оплата подтверждена" : "Оплата требует проверки" }} · {{ money(detail.payment.amountKopecks) }}</p>
       <p v-if="refunded !== null">Уже возвращено — {{ money(refunded) }}.</p>
       <p v-else-if="detail.history?.status === 'unavailable'">История возвратов требует сверки в кабинете.</p>
@@ -41,6 +48,33 @@ const fieldLabel: Record<string, string> = {
     <div v-if="detail.requestedKopecks !== undefined" class="total">
       <span>Сумма заявки</span><strong>{{ money(detail.requestedKopecks) }}</strong>
     </div>
+    <details class="verification">
+      <summary>Источники проверки</summary>
+      <dl v-if="detail.receipt || detail.payment?.source || detail.history?.mcp || detail.history?.rest">
+        <div v-if="detail.receipt?.source === 'rest'">
+          <dt>Товары и цены из чека</dt>
+          <dd>REST ЮKassa · <code>GET /v3/receipts</code></dd>
+          <dd>Позиций: {{ detail.receipt.lineCount }} · Сумма чека: {{ money(detail.receipt.amountKopecks) }}</dd>
+        </div>
+        <div>
+          <dt>Оплата</dt>
+          <dd v-if="detail.payment?.source === 'mcp'">MCP ЮKassa · <code>get_payment</code> · {{ detail.payment.status }} · {{ money(detail.payment.amountKopecks) }}</dd>
+          <dd v-else-if="detail.payment">Источник проверки оплаты не сохранён.</dd>
+          <dd v-else>Подтверждение оплаты не получено.</dd>
+        </div>
+        <div v-if="detail.history?.mcp || detail.history?.rest">
+          <dt>История возвратов</dt>
+          <dd v-if="detail.history.mcp">
+            MCP ЮKassa<template v-if="detail.history.mcp.tool"> · <code>{{ detail.history.mcp.tool }}</code></template>
+            · {{ historyStatus[detail.history.mcp.status] }}<template v-if="detail.history.mcp.status === 'available' && refundCount !== null">. Записей: {{ refundCount }}</template>
+          </dd>
+          <dd v-if="detail.history.rest">
+            REST ЮKassa · <code>GET /v3/refunds</code> · {{ detail.history.rest === 'available' ? `Записей: ${refundCount}` : 'данные не получены' }}
+          </dd>
+        </div>
+      </dl>
+      <p v-else>Для этой карточки источники проверки не сохранены.</p>
+    </details>
     <details v-if="detail.customerMessages.length">
       <summary>Переписка клиента</summary>
       <p v-for="message in detail.customerMessages" :key="message.id">{{ message.text }}</p>
@@ -50,3 +84,14 @@ const fieldLabel: Record<string, string> = {
       href="https://yookassa.ru/my/payments" target="_blank" rel="noopener noreferrer">Перейти в ЮKassa ↗</a>
   </article>
 </template>
+
+<style scoped>
+.verification {
+  padding: .65rem .75rem;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.verification dl { display: grid; gap: .65rem; margin: .65rem 0 0; }
+.verification dt { font-weight: 650; }
+.verification dd { margin: .18rem 0 0; overflow-wrap: anywhere; }
+</style>

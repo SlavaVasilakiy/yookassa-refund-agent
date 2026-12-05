@@ -32,9 +32,9 @@ export function liveIntake({ agent, mcpToken }: IntakeOptions) {
           if (review.history.status === "available") return review;
           try {
             const history = await configuredReceiptReader().readRefundHistory(orderId, id);
-            return { ...review, history };
+            return { ...review, history: { ...history, mcp: review.history.mcp, rest: "available" } };
           } catch {
-            return review;
+            return { ...review, history: { ...review.history, rest: "unavailable" } };
           }
         },
         async (reference, withItems) => {
@@ -42,9 +42,15 @@ export function liveIntake({ agent, mcpToken }: IntakeOptions) {
           const link = registry.resolve(accountId, reference.quote);
           if (!link) return null;
 
-          const lines = withItems ? await configuredReceiptReader().readLines(link.paymentId) : [];
-          const order = { ...link, lines };
-          if (withItems) current = { order, reference };
+          if (!withItems) return { ...link, lines: [] };
+          const lines = await configuredReceiptReader().readLines(link.paymentId);
+          const amountKopecks = lines.reduce((total, line) => total + line.unitPriceKopecks * line.quantity, 0);
+          if (!Number.isSafeInteger(amountKopecks)) throw new Error("Invalid receipt total");
+          const order: TrustedOrder = {
+            ...link, lines,
+            receipt: { source: "rest", lineCount: lines.length, amountKopecks },
+          };
+          current = { order, reference };
           return order;
         },
       );

@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import type { CollectedRefundFacts, CustomerMessage, PaymentSnapshot } from "../refunds/contracts.ts";
+import type { CollectedRefundFacts, CustomerMessage, PaymentSnapshot, RefundHistory } from "../refunds/contracts.ts";
 import type { RefundHandoffs } from "../refunds/handoffs.ts";
 import type { KnownOrder, RefundIntake } from "../refunds/live-intake.ts";
 import type { RefundQueue } from "../refunds/queue.ts";
@@ -81,7 +81,7 @@ export function registerChatRoutes(app: FastifyInstance, { storeToken, conversat
       messages: readonly CustomerMessage[],
       knownOrder: KnownOrder | null,
       reason: string,
-      details?: { orderId?: string; paymentId?: string; facts?: CollectedRefundFacts; payment?: PaymentSnapshot },
+      details?: { orderId?: string; paymentId?: string; facts?: CollectedRefundFacts; payment?: PaymentSnapshot; history?: RefundHistory },
     ) {
       const lastTurn = current.turns.at(-1);
       const orderId = knownOrder?.order.id ?? details?.orderId ?? details?.facts?.orderId
@@ -97,6 +97,8 @@ export function registerChatRoutes(app: FastifyInstance, { storeToken, conversat
         missing: lastTurn && "missing" in lastTurn.reply ? lastTurn.reply.missing : [],
         facts: details?.facts ?? lastFacts ?? null,
         payment,
+        receipt: knownOrder?.order.receipt,
+        history: details?.history ?? lastFacts?.history,
         customerMessages: messages,
       });
       return transferred(handoff.id, reason);
@@ -145,7 +147,10 @@ export function registerChatRoutes(app: FastifyInstance, { storeToken, conversat
         agentReplies, refundOffer, activeRefund,
       });
       const collected = result.type === "refund_status"
-        ? { orderId: result.orderId, orderReference: result.orderReference ?? undefined, payment: result.payment, lines: [], reason: null }
+        ? {
+          orderId: result.orderId, orderReference: result.orderReference ?? undefined, payment: result.payment,
+          history: result.history, lines: [], reason: null,
+        }
         : result.type === "clarify" ? result.facts : undefined;
       const checkingRequest = result.type === "refund_status" || result.type === "refund_request_status";
       const hasRequest = checkingRequest && queue.hasForOrder(current.accountId, result.orderId);
@@ -200,6 +205,7 @@ export function registerChatRoutes(app: FastifyInstance, { storeToken, conversat
               orderId: "orderId" in result ? result.orderId : undefined,
               facts,
               payment: "payment" in result ? result.payment : undefined,
+              history: "history" in result ? result.history : undefined,
             });
           }
           return { type: "no_action", text: "Если нужна помощь с возвратом, напишите, что хотите сделать." };

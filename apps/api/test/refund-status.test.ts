@@ -38,6 +38,7 @@ test("paginates the full history and rejects another payment's refund", async ()
 test("an unavailable refund history triggers review with the verified order and payment", async () => {
   const message = { id: "m1", text: "Когда поступит возврат по заказу order-1?" };
   const payment = { id: "payment-1", status: "succeeded", amountKopecks: 100000 } as const;
+  const history = { status: "unavailable", reason: "forbidden" } as const;
   const result = await prepareRefund({ order: null, customerMessages: [message] }, {
     async extract() {
       return {
@@ -51,9 +52,9 @@ test("an unavailable refund history triggers review with the verified order and 
   }, async (paymentId, orderId) => {
     assert.equal(paymentId, payment.id);
     assert.equal(orderId, "order-1");
-    return { payment, history: { status: "unavailable", reason: "forbidden" } };
+    return { payment, history };
   }, async () => ({ id: "order-1", paymentId: payment.id, lines: [] }));
   assert.deepEqual(result, {
-    type: "manual_review", reason: "refund_history_unavailable", orderId: "order-1", payment, customerMessages: [message],
+    type: "manual_review", reason: "refund_history_unavailable", orderId: "order-1", payment, history, customerMessages: [message],
   });
 });

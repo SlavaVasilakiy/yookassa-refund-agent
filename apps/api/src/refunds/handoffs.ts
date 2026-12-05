@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { CollectedRefundFacts, CustomerMessage, PaymentSnapshot } from "./contracts.ts";
+import type { CollectedRefundFacts, CustomerMessage, PaymentSnapshot, ReceiptSnapshot, RefundHistory } from "./contracts.ts";
 
 export interface RefundHandoff {
   type: "manual_handoff";
@@ -9,6 +9,8 @@ export interface RefundHandoff {
   orderId: string | null;
   paymentId: string | null;
   payment?: PaymentSnapshot;
+  receipt?: ReceiptSnapshot;
+  history?: RefundHistory;
   missing: string[];
   facts: CollectedRefundFacts | null;
   customerMessages: readonly CustomerMessage[];

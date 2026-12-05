@@ -55,9 +55,13 @@ export interface ManagerDetail {
   facts?: { lines: Line[]; reason: { quote: string } | null } | null;
   evidence?: { reason: { quote: string } };
   customerMessages: { id: string; text: string }[];
-  payment?: { id: string; status: string; amountKopecks: number };
+  receipt?: { source: "rest"; lineCount: number; amountKopecks: number };
+  payment?: { id: string; status: string; amountKopecks: number; source?: "mcp" };
   paymentId?: string;
-  history?: { status: "available"; refunds: { status: string; amountKopecks: number }[] } | { status: "unavailable" };
+  history?: ({ status: "available"; refunds: { status: string; amountKopecks: number }[] } | { status: "unavailable" }) & {
+    mcp?: { tool?: "get_refunds_list" | "get_refunds"; status: "available" | "forbidden" | "unsupported" | "lookup_failed" };
+    rest?: "available" | "unavailable";
+  };
   missing?: string[];
 }
 

@@ -67,16 +67,16 @@ export async function prepareRefund(
   if (payment.id !== order.paymentId) return { ...manualReview("payment_mismatch"), intake: result };
   if (result.type === "refund_status") {
     if (history.status === "unavailable") {
-      return { ...manualReview("refund_history_unavailable"), orderId: order.id, payment };
+      return { ...manualReview("refund_history_unavailable"), orderId: order.id, payment, history };
     }
     return { ...result, orderId: order.id, orderReference, payment, history };
   }
   if (payment.status !== "succeeded") {
-    return { ...manualReview("payment_unconfirmed"), intake: result, payment };
+    return { ...manualReview("payment_unconfirmed"), intake: result, payment, history };
   }
 
   if (orderReference) {
-    const lineTotal = order.lines.reduce((total, line) => total + line.unitPriceKopecks * line.quantity, 0);
+    const lineTotal = order.receipt?.amountKopecks ?? order.lines.reduce((total, line) => total + line.unitPriceKopecks * line.quantity, 0);
     if (!Number.isSafeInteger(lineTotal) || lineTotal !== payment.amountKopecks) {
       return { ...manualReview("receipt_total_mismatch"), intake: result, payment, history };
     }
@@ -95,6 +95,7 @@ export async function prepareRefund(
     evidence: { ...result.draft.evidence, order: result.draft.evidence.order ?? orderReference },
     type: "refund_request",
     status: "needs_review",
+    receipt: order.receipt,
     payment,
     history,
     customerMessages,

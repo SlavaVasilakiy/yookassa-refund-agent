@@ -97,6 +97,7 @@ test("manual handoff retains verified facts without exposing them in the custome
   const message = { id: randomUUID(), text: "Один плед из заказа order-1." };
   const item = { messageId: message.id, quote: "плед" };
   const line = { lineId: "line", title: "Плед", quantity: 1, item };
+  const receipt = { source: "rest", lineCount: 1, amountKopecks: 100000 } as const;
   const app = createApp({ token: "manager-token", queue, handoffs }, {
     storeToken: "store-token", conversations, queue, handoffs,
     intake: {
@@ -107,7 +108,7 @@ test("manual handoff retains verified facts without exposing them in the custome
             facts: { orderId: "order-1", lines: [line], reason: null },
           },
           knownOrder: {
-            order: { id: "order-1", paymentId: "payment-1", lines: [] },
+            order: { id: "order-1", paymentId: "payment-1", lines: [], receipt },
             reference: { messageId: message.id, quote: "order-1" },
           },
         };
@@ -135,6 +136,7 @@ test("manual handoff retains verified facts without exposing them in the custome
     });
     assert.equal(detail.statusCode, 200);
     assert.equal(detail.json().paymentId, "payment-1");
+    assert.deepEqual(detail.json().receipt, receipt);
     assert.deepEqual(detail.json().facts.lines, [line]);
     assert.deepEqual(detail.json().missing, ["reason"]);
     assert.deepEqual(detail.json().customerMessages, [message]);
@@ -153,7 +155,8 @@ test("a request for a person after a status check hands off the verified payment
   const chat = conversations.create("account");
   const question = { id: randomUUID(), text: "Когда поступит возврат по заказу order-1?" };
   const request = { id: randomUUID(), text: "Можно мне поговорить с человеком?" };
-  const payment = { id: "payment-1", status: "succeeded", amountKopecks: 100000 } as const;
+  const payment = { id: "payment-1", status: "succeeded", amountKopecks: 100000, source: "mcp" } as const;
+  const history = { status: "available", refunds: [], mcp: { status: "forbidden" }, rest: "available" } as const;
   let paymentChecks = 0;
   const app = createApp({ token: "manager-token", queue, handoffs }, {
     storeToken: "store-token", conversations, queue, handoffs,
@@ -170,7 +173,7 @@ test("a request for a person after a status check hands off the verified payment
           },
         }, async () => {
           paymentChecks += 1;
-          return { payment, history: { status: "available", refunds: [] } };
+          return { payment, history: { ...history, refunds: [] } };
         }, async () => ({ id: "order-1", paymentId: payment.id, lines: [] }));
         return { result, knownOrder: null };
       },
@@ -194,6 +197,7 @@ test("a request for a person after a status check hands off the verified payment
     assert.equal(handoff?.reason, "customer_requested_handoff");
     assert.equal(handoff?.orderId, "order-1");
     assert.deepEqual(handoff?.payment, payment);
+    assert.deepEqual(handoff?.history, history);
     assert.deepEqual(handoff?.customerMessages, [question, request]);
     assert.equal(paymentChecks, 1);
     assert.equal(conversations.read(chat.id, chat.token)?.closed, 1);

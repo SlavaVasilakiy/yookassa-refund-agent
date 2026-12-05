@@ -56,6 +56,22 @@ test("accounts for previous and pending refunds before preparing a new request",
   assert.equal(result.reason, "requested_amount_exceeds_balance");
 });
 
+test("retains the receipt, payment and refund history sources in the manager request", async () => {
+  const receipt = { source: "rest", lineCount: 1, amountKopecks: 78000 } as const;
+  const review: PaymentReview = {
+    payment: { ...payment, source: "mcp" },
+    history: { status: "available", refunds: [], mcp: { tool: "get_refunds_list", status: "forbidden" }, rest: "available" },
+  };
+  const result = await prepareRefund(
+    { ...context, order: { ...context.order!, receipt } },
+    { extract: async () => extraction }, async () => review,
+  );
+  assert.equal(result.type, "refund_request");
+  assert.deepEqual(result.receipt, receipt);
+  assert.deepEqual(result.payment, review.payment);
+  assert.deepEqual(result.history, review.history);
+});
+
 test("does not contact the payment provider while waiting for a verified order", async () => {
   const result = await prepareRefund(
     { ...context, order: null }, { extract: async () => extraction },

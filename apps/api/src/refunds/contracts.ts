@@ -19,6 +19,13 @@ export interface TrustedOrder {
   id: string;
   paymentId: string;
   lines: readonly OrderLine[];
+  receipt?: ReceiptSnapshot;
+}
+
+export interface ReceiptSnapshot {
+  source: "rest";
+  lineCount: number;
+  amountKopecks: number;
 }
 
 export interface RefundContext {
@@ -34,6 +41,7 @@ export interface PaymentSnapshot {
   id: string;
   status: "pending" | "waiting_for_capture" | "succeeded" | "canceled";
   amountKopecks: number;
+  source?: "mcp";
 }
 
 export interface RefundDraft {
@@ -54,9 +62,14 @@ export interface RefundDraft {
   };
 }
 
-export type RefundHistory =
+type RefundHistoryResult =
   | { status: "available"; refunds: RefundRecord[] }
   | { status: "unavailable"; reason: "forbidden" | "unsupported" | "lookup_failed" };
+
+export type RefundHistory = RefundHistoryResult & {
+  mcp?: { tool?: "get_refunds_list" | "get_refunds"; status: "available" | "forbidden" | "unsupported" | "lookup_failed" };
+  rest?: "available" | "unavailable";
+};
 
 export interface RefundRecord {
   id: string;
@@ -72,6 +85,7 @@ export interface PaymentReview {
 export interface ManagerRefundRequest extends RefundDraft {
   type: "refund_request";
   status: "needs_review";
+  receipt?: ReceiptSnapshot;
   payment: PaymentSnapshot;
   history: RefundHistory;
   customerMessages: readonly CustomerMessage[];
@@ -81,6 +95,7 @@ export interface CollectedRefundFacts {
   orderId: string;
   orderReference?: Evidence;
   payment?: PaymentSnapshot;
+  history?: RefundHistory;
   lines: {
     lineId: string;
     title: string;

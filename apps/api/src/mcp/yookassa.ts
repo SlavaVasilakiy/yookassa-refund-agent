@@ -7,6 +7,7 @@ import { rubles } from "../yookassa/rub.ts";
 
 const endpoint = new URL("https://mcp.yookassa.ru");
 const timeout = 10_000;
+const refundTools = ["get_refunds_list", "get_refunds"] as const;
 
 const paymentResponse = z.object({
   id: z.string(),
@@ -47,27 +48,28 @@ async function readTool(client: Client, name: string, args: Record<string, unkno
 async function readPayment(client: Client, id: string): Promise<PaymentSnapshot> {
   const payment = paymentResponse.parse(await readTool(client, "get_payment", { id }));
   if (payment.id !== id) throw new Error("Payment ID mismatch");
-  return { id, status: payment.status, amountKopecks: payment.amount.value };
+  return { id, status: payment.status, amountKopecks: payment.amount.value, source: "mcp" };
 }
 
 async function readRefundHistory(client: Client, id: string): Promise<RefundHistory> {
+  let tool: typeof refundTools[number] | undefined;
   try {
     const { tools } = await client.listTools(undefined, { timeout });
-    const names = new Set(tools.map(tool => tool.name));
-    const tool = ["get_refunds_list", "get_refunds"].find(name => names.has(name));
-    if (!tool) return { status: "unavailable", reason: "unsupported" };
+    const names = new Set(tools.map(({ name }) => name));
+    const name = refundTools.find(candidate => names.has(candidate));
+    tool = name;
+    if (!name) return { status: "unavailable", reason: "unsupported", mcp: { status: "unsupported" } };
 
-    return await readRefundPages(id, cursor => readTool(client, tool, {
+    const history = await readRefundPages(id, cursor => readTool(client, name, {
       payment_id: id,
       limit: 100,
       ...(cursor ? { next_cursor: cursor } : {}),
     }));
+    return { ...history, mcp: { tool: name, status: "available" } };
   } catch (error) {
-    if (error instanceof ToolError && error.message === "forbidden") {
-      return { status: "unavailable", reason: "forbidden" };
-    }
+    const reason = error instanceof ToolError && error.message === "forbidden" ? "forbidden" : "lookup_failed";
+    return { status: "unavailable", reason, mcp: { tool, status: reason } };
   }
-  return { status: "unavailable", reason: "lookup_failed" };
 }
 
 export function getPayment(token: string, id: string): Promise<PaymentSnapshot> {
