@@ -30,8 +30,8 @@ const demoConfig = z.object({
   orderNumber: process.env.DEMO_ORDER_NUMBER,
   itemName: process.env.DEMO_ITEM_NAME,
 });
-const demo = storeToken && conversations && demoConfig.success
-  ? { ...demoConfig.data, conversations }
+const demo = storeToken && conversations && intake && demoConfig.success
+  ? { ...demoConfig.data, conversations, findOrder: intake.findOrder }
   : undefined;
 
 const app = createApp(

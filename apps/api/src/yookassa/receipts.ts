@@ -30,6 +30,14 @@ const paymentLink = z.object({
   metadata: z.object({ order_id: z.string().min(1) }),
 });
 
+const paymentDetails = paymentLink.extend({
+  status: z.enum(["pending", "waiting_for_capture", "succeeded", "canceled"]),
+  paid: z.boolean(),
+  refundable: z.boolean(),
+  amount: rubles,
+  refunded_amount: rubles.optional(),
+});
+
 export function createReceiptReader(shopId: string, secret: string) {
   const authorization = `Basic ${Buffer.from(`${shopId}:${secret}`).toString("base64")}`;
 
@@ -79,14 +87,32 @@ export function createReceiptReader(shopId: string, secret: string) {
     }));
   }
 
-  async function verifyPaymentLink(orderId: string, paymentId: string) {
+  async function linkedPayment(orderId: string, paymentId: string) {
     const id = idSchema.parse(paymentId);
-    const payment = paymentLink.parse(await get(`payments/${id}`));
+    const raw = await get(`payments/${id}`);
+    const payment = paymentLink.parse(raw);
     if (payment.id !== id || payment.recipient.account_id !== shopId ||
         payment.metadata.order_id.toUpperCase() !== orderId.toUpperCase()) {
       throw new Error("Payment does not match the order");
     }
+    return raw;
   }
 
-  return { readLines, verifyPaymentLink };
+  async function verifyPaymentLink(orderId: string, paymentId: string) {
+    await linkedPayment(orderId, paymentId);
+  }
+
+  async function readPayment(orderId: string, paymentId: string) {
+    const payment = paymentDetails.parse(await linkedPayment(orderId, paymentId));
+    return {
+      id: payment.id,
+      status: payment.status,
+      paid: payment.paid,
+      refundable: payment.refundable,
+      amountKopecks: payment.amount.value,
+      refundedKopecks: payment.refunded_amount?.value ?? null,
+    };
+  }
+
+  return { readLines, verifyPaymentLink, readPayment };
 }

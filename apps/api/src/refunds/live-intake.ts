@@ -40,6 +40,7 @@ export function liveIntake(credentials: IntakeCredentials) {
       );
       return { result, knownOrder: current };
     },
+    findOrder: registry.resolve,
     close: () => registry.close(),
   };
 }
