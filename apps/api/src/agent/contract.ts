@@ -7,7 +7,7 @@ const evidence = z.strictObject({
 });
 
 export const refundExtraction = z.strictObject({
-  intent: z.enum(["return_item", "refund_status", "exchange", "ambiguous", "none"]),
+  intent: z.enum(["return_item", "refund_status", "exchange", "request_manager", "ambiguous", "none"]),
   action: evidence,
   order: z.strictObject({
     messageId: z.string(),

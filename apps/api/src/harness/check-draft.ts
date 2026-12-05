@@ -42,6 +42,12 @@ export function checkDraft(raw: unknown, context: RefundContext) {
     return Boolean(evidence?.quote.trim() && messages.get(evidence.messageId)?.includes(evidence.quote));
   }
 
+  if (intent === "request_manager") {
+    return customerMessages.at(-1)?.id === action.messageId && verified(action)
+      ? manualReview("customer_requested_handoff")
+      : ask("intent");
+  }
+
   function locateQuote(evidence: Evidence | null): Evidence | null {
     if (!evidence?.quote.trim()) return null;
     if (verified(evidence)) return evidence;

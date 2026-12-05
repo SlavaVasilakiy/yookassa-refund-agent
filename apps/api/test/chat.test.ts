@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { createApp } from "../src/app.ts";
 import { createConversations } from "../src/chat/conversations.ts";
 import { createHandoffs } from "../src/refunds/handoffs.ts";
+import { prepareRefund } from "../src/refunds/prepare.ts";
 import { createRefundQueue } from "../src/refunds/queue.ts";
 import { openLocalDatabase } from "../src/storage/sqlite.ts";
 
@@ -137,6 +138,52 @@ test("manual handoff retains verified facts without exposing them in the custome
     assert.deepEqual(detail.json().facts.lines, [line]);
     assert.deepEqual(detail.json().missing, ["reason"]);
     assert.deepEqual(detail.json().customerMessages, [message]);
+    assert.equal(queue.list(10, 0).length, 0);
+  } finally {
+    await app.close();
+    db.close();
+  }
+});
+
+test("a request for a person in chat creates one handoff and saves the customer's message", async () => {
+  const db = openLocalDatabase("unused", ":memory:");
+  const conversations = createConversations(db);
+  const queue = createRefundQueue(db);
+  const handoffs = createHandoffs(db);
+  const chat = conversations.create("account");
+  const message = { id: randomUUID(), text: "Можно мне поговорить с человеком?" };
+  const app = createApp({ token: "manager-token", queue, handoffs }, {
+    storeToken: "store-token", conversations, queue, handoffs,
+    intake: {
+      async process(_account, customerMessages) {
+        const result = await prepareRefund({ order: null, customerMessages }, {
+          async extract() {
+            return {
+              intent: "request_manager", action: { messageId: message.id, quote: message.text },
+              order: { messageId: "", quote: "" }, reason: null, items: [],
+            };
+          },
+        }, async () => assert.fail("A request for a person does not require a payment lookup"));
+        return { result, knownOrder: null };
+      },
+    },
+  });
+
+  try {
+    const send = () => app.inject({
+      method: "POST", url: `/api/chat/conversations/${chat.id}/messages`,
+      headers: { authorization: `Bearer ${chat.token}` }, payload: message,
+    });
+    const response = await send();
+    assert.equal(response.statusCode, 200);
+    const { reply } = response.json();
+    assert.equal(reply.type, "transferred");
+    assert.deepEqual((await send()).json(), response.json());
+    const handoff = handoffs.get(reply.requestId);
+    assert.equal(handoff?.reason, "customer_requested_handoff");
+    assert.deepEqual(handoff?.customerMessages, [message]);
+    assert.equal(conversations.read(chat.id, chat.token)?.closed, 1);
+    assert.equal(handoffs.list(10, 0).length, 1);
     assert.equal(queue.list(10, 0).length, 0);
   } finally {
     await app.close();

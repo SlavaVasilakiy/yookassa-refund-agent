@@ -73,6 +73,19 @@ test("routes a status question away from preparation of a new refund", () => {
   assert.equal(result.type, "refund_status");
 });
 
+test("requires a manager request to cite the current customer message", () => {
+  const message = { id: "u3", text: "Можете соединить меня с оператором?" };
+  const request = { ...extraction, intent: "request_manager", action: source(message.id, message.text) };
+  const current = { ...context, order: null, customerMessages: [...context.customerMessages, message] };
+  assert.deepEqual(checkDraft(request, current), {
+    type: "manual_review", reason: "customer_requested_handoff",
+  });
+  assert.equal(checkDraft({ ...request, action: source(message.id, "Позовите менеджера") }, current).type, "clarify");
+  assert.equal(checkDraft(request, {
+    ...current, customerMessages: [...current.customerMessages, { id: "u4", text: "Оператор уже не нужен." }],
+  }).type, "clarify");
+});
+
 test("uses the requested portion of a group and rejects an unsupported product quote", () => {
   const result = checkDraft({
     ...extraction,
