@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { createApp } from "../src/app.ts";
 import { createConversations } from "../src/chat/conversations.ts";
+import { createHandoffs } from "../src/refunds/handoffs.ts";
 import { createRefundQueue } from "../src/refunds/queue.ts";
 import { openLocalDatabase } from "../src/storage/sqlite.ts";
 
@@ -10,11 +11,12 @@ test("conversation access is scoped and a retried message returns the stored rep
   const db = openLocalDatabase("unused", ":memory:");
   const conversations = createConversations(db);
   const queue = createRefundQueue(db);
+  const handoffs = createHandoffs(db);
   const storeToken = "store-api-token-for-isolation";
   const managerToken = "manager-api-token-for-isolation";
   let calls = 0;
-  const app = createApp({ token: managerToken, queue }, {
-    storeToken, conversations, queue,
+  const app = createApp({ token: managerToken, queue, handoffs }, {
+    storeToken, conversations, queue, handoffs,
     intake: {
       async process(accountId, messages) {
         assert.equal(accountId, "verified-account");
@@ -81,6 +83,63 @@ test("competing messages cannot both commit against the same conversation versio
     assert.equal(skipped.type, "stale_conversation");
     assert.equal(conversations.read(id, token)?.turns.length, 1);
   } finally {
+    db.close();
+  }
+});
+
+test("manual handoff retains verified facts without exposing them in the customer chat reply", async () => {
+  const db = openLocalDatabase("unused", ":memory:");
+  const conversations = createConversations(db);
+  const queue = createRefundQueue(db);
+  const handoffs = createHandoffs(db);
+  const chat = conversations.create("account");
+  const message = { id: randomUUID(), text: "Один плед из заказа order-1." };
+  const item = { messageId: message.id, quote: "плед" };
+  const line = { lineId: "line", title: "Плед", quantity: 1, item };
+  const app = createApp({ token: "manager-token", queue, handoffs }, {
+    storeToken: "store-token", conversations, queue, handoffs,
+    intake: {
+      async process() {
+        return {
+          result: {
+            type: "clarify", question: "Уточните причину.", missing: ["reason"],
+            facts: { orderId: "order-1", lines: [line], reason: null },
+          },
+          knownOrder: {
+            order: { id: "order-1", paymentId: "payment-1", lines: [] },
+            reference: { messageId: message.id, quote: "order-1" },
+          },
+        };
+      },
+    },
+  });
+
+  try {
+    const url = `/api/chat/conversations/${chat.id}`;
+    const headers = { authorization: `Bearer ${chat.token}` };
+    const first = await app.inject({ method: "POST", url: `${url}/messages`, headers, payload: message });
+    assert.equal(first.statusCode, 200);
+    assert.equal("collected" in first.json(), false);
+    const transferred = await app.inject({ method: "POST", url: `${url}/handoff`, headers });
+    const saved = transferred.json();
+    assert.equal(saved.type, "transferred");
+    assert.deepEqual((await app.inject({ method: "POST", url: `${url}/handoff`, headers })).json(), saved);
+    const history = (await app.inject({ url, headers })).json();
+    assert.deepEqual(history.turns, [first.json()]);
+    assert.equal(history.closed, true);
+
+    const detail = await app.inject({
+      url: `/api/manager/handoffs/${saved.requestId}`,
+      headers: { authorization: "Bearer manager-token" },
+    });
+    assert.equal(detail.statusCode, 200);
+    assert.equal(detail.json().paymentId, "payment-1");
+    assert.deepEqual(detail.json().facts.lines, [line]);
+    assert.deepEqual(detail.json().missing, ["reason"]);
+    assert.deepEqual(detail.json().customerMessages, [message]);
+    assert.equal(queue.list(10, 0).length, 0);
+  } finally {
+    await app.close();
     db.close();
   }
 });

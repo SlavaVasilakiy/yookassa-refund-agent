@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createApp } from "./app.ts";
 import { createConversations } from "./chat/conversations.ts";
+import { createHandoffs } from "./refunds/handoffs.ts";
 import { liveIntake } from "./refunds/live-intake.ts";
 import { createRefundQueue } from "./refunds/queue.ts";
 import { openLocalDatabase } from "./storage/sqlite.ts";
@@ -13,6 +14,8 @@ if (storeToken && storeToken === managerToken) throw new Error("Store and manage
 
 const db = managerToken || storeToken ? openLocalDatabase("refunds.sqlite") : undefined;
 const queue = db ? createRefundQueue(db) : undefined;
+const conversations = db ? createConversations(db) : undefined;
+const handoffs = db ? createHandoffs(db) : undefined;
 const credentials = z.object({ key: z.string().min(1), folder: z.string().min(1), mcpToken: z.string().min(1) });
 const intake = storeToken ? liveIntake(credentials.parse({
   key: process.env.YANDEX_API_KEY?.trim(),
@@ -21,9 +24,9 @@ const intake = storeToken ? liveIntake(credentials.parse({
 })) : undefined;
 
 const app = createApp(
-  managerToken && queue ? { token: managerToken, queue } : undefined,
-  storeToken && db && queue && intake ? {
-    storeToken, conversations: createConversations(db), intake, queue,
+  managerToken && queue ? { token: managerToken, queue, handoffs } : undefined,
+  storeToken && conversations && queue && intake && handoffs ? {
+    storeToken, conversations, intake, queue, handoffs,
   } : undefined,
 );
 app.addHook("onClose", async () => {

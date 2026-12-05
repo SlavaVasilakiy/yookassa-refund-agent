@@ -1,15 +1,18 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import type { RefundIntake } from "../refunds/live-intake.ts";
+import type { CollectedRefundFacts, CustomerMessage, PaymentSnapshot } from "../refunds/contracts.ts";
+import type { RefundHandoffs } from "../refunds/handoffs.ts";
+import type { KnownOrder, RefundIntake } from "../refunds/live-intake.ts";
 import type { RefundQueue } from "../refunds/queue.ts";
-import type { ChatReply, Conversations } from "./conversations.ts";
+import type { ChatReply, ChatTurn, Conversations } from "./conversations.ts";
 
 export interface ChatRoutes {
   storeToken: string;
   conversations: Conversations;
   intake: RefundIntake;
   queue: RefundQueue;
+  handoffs: RefundHandoffs;
 }
 
 const account = z.strictObject({ accountId: z.string().trim().min(1).max(128) });
@@ -20,7 +23,17 @@ function digest(value: string) {
   return createHash("sha256").update(value).digest();
 }
 
-export function registerChatRoutes(app: FastifyInstance, { storeToken, conversations, intake, queue }: ChatRoutes) {
+type Conversation = NonNullable<ReturnType<Conversations["read"]>>;
+
+function publicTurn({ message, reply }: ChatTurn) {
+  return { message, reply };
+}
+
+function transferred(requestId: string) {
+  return { type: "transferred" as const, text: "Обращение и переписка переданы менеджеру.", requestId };
+}
+
+export function registerChatRoutes(app: FastifyInstance, { storeToken, conversations, intake, queue, handoffs }: ChatRoutes) {
   const expected = digest(`Bearer ${storeToken}`);
 
   app.register(async (chat) => {
@@ -48,7 +61,49 @@ export function registerChatRoutes(app: FastifyInstance, { storeToken, conversat
     chat.get("/chat/conversations/:id", async (request, reply) => {
       const current = session(request.params, request.headers.authorization);
       if (!current) return reply.code(404).send({ error: "conversation_not_found" });
-      return { id: current.id, closed: Boolean(current.closed), turns: current.turns };
+      const handoff = current.closed ? handoffs.getByConversation(current.id) : null;
+      return {
+        id: current.id,
+        closed: Boolean(current.closed),
+        turns: current.turns.map(publicTurn),
+        handoff: handoff ? transferred(handoff.id) : null,
+      };
+    });
+
+    function forward(
+      current: Conversation,
+      messages: readonly CustomerMessage[],
+      knownOrder: KnownOrder | null,
+      reason: string,
+      details?: { facts?: CollectedRefundFacts; payment?: PaymentSnapshot },
+    ) {
+      const lastTurn = current.turns.at(-1);
+      const orderId = knownOrder?.order.id ?? details?.facts?.orderId ?? null;
+      const lastFacts = lastTurn?.collected?.orderId === orderId ? lastTurn?.collected : null;
+      const handoff = handoffs.enqueue(current.id, {
+        type: "manual_handoff",
+        status: "needs_review",
+        reason,
+        orderId,
+        paymentId: knownOrder?.order.paymentId ?? details?.payment?.id ?? null,
+        missing: lastTurn && "missing" in lastTurn.reply ? lastTurn.reply.missing : [],
+        facts: details?.facts ?? lastFacts ?? null,
+        payment: details?.payment,
+        customerMessages: messages,
+      });
+      return transferred(handoff.id);
+    }
+
+    chat.post("/chat/conversations/:id/handoff", async (request, reply) => {
+      const current = session(request.params, request.headers.authorization);
+      if (!current) return reply.code(404).send({ error: "conversation_not_found" });
+      const existing = handoffs.getByConversation(current.id);
+      if (existing) return transferred(existing.id);
+      if (current.closed) return reply.code(409).send({ error: "conversation_closed" });
+      const messages = current.turns.map(turn => turn.message);
+      const result = conversations.close(current.id, current.version, current.knownOrder,
+        () => forward(current, messages, current.knownOrder, "customer_requested_handoff"));
+      return result ?? reply.code(409).send({ error: "stale_conversation" });
     });
 
     chat.post("/chat/conversations/:id/messages", { bodyLimit: 64_000 }, async (request, reply) => {
@@ -60,7 +115,7 @@ export function registerChatRoutes(app: FastifyInstance, { storeToken, conversat
       const previous = current.turns.find(turn => turn.message.id === message.id);
       if (previous) {
         return previous.message.text === message.text
-          ? previous
+          ? publicTurn(previous)
           : reply.code(409).send({ error: "message_conflict" });
       }
       if (current.closed) return reply.code(409).send({ error: "conversation_closed" });
@@ -69,7 +124,8 @@ export function registerChatRoutes(app: FastifyInstance, { storeToken, conversat
       const messages = [...current.turns.map(turn => turn.message), message];
       const { result, knownOrder } = await intake.process(current.accountId, messages, current.knownOrder);
       const saved = conversations.append(
-        current.id, current.version, message, knownOrder, result.type === "refund_request",
+        current.id, current.version, message, knownOrder,
+        result.type === "refund_request" || result.type === "manual_review",
         (): ChatReply => {
           if (result.type === "refund_request") {
             const submitted = queue.enqueue({
@@ -82,6 +138,7 @@ export function registerChatRoutes(app: FastifyInstance, { storeToken, conversat
           if (result.type === "clarify") {
             const lastReply = current.turns.at(-1)?.reply;
             const wasAsked = lastReply && "missing" in lastReply &&
+              knownOrder?.order.id === current.knownOrder?.order.id &&
               result.missing.length === lastReply.missing.length &&
               result.missing.every(field => lastReply.missing.includes(field));
             return wasAsked
@@ -98,13 +155,22 @@ export function registerChatRoutes(app: FastifyInstance, { storeToken, conversat
             };
           }
           if (result.type === "manual_review") {
-            return { type: "manual_review", text: "Эту ситуацию нужно проверить менеджеру." };
+            const draft = "intake" in result && result.intake.type === "draft" ? result.intake.draft : undefined;
+            const facts = draft && {
+              orderId: draft.orderId,
+              lines: draft.lines.map(({ lineId, title, quantity, item }) => ({ lineId, title, quantity, item })),
+              reason: draft.evidence.reason,
+            };
+            return forward(current, messages, knownOrder, result.reason, {
+              facts, payment: "payment" in result ? result.payment : undefined,
+            });
           }
           return { type: "no_action", text: "Если нужна помощь с возвратом, напишите, что хотите сделать." };
         },
+        result.type === "clarify" ? result.facts : undefined,
       );
       if (saved.type !== "stored") return reply.code(409).send({ error: saved.type });
-      return saved.turn;
+      return publicTurn(saved.turn);
     });
   }, { prefix: "/api" });
 }

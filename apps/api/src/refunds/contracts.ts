@@ -73,3 +73,14 @@ export interface ManagerRefundRequest extends RefundDraft {
   history: RefundHistory;
   customerMessages: readonly CustomerMessage[];
 }
+
+export interface CollectedRefundFacts {
+  orderId: string;
+  lines: {
+    lineId: string;
+    title: string;
+    quantity: number | null;
+    item: Evidence;
+  }[];
+  reason: Evidence | null;
+}

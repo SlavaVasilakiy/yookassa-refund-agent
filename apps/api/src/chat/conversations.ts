@@ -1,17 +1,19 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { CustomerMessage } from "../refunds/contracts.ts";
+import type { CollectedRefundFacts, CustomerMessage } from "../refunds/contracts.ts";
 import type { KnownOrder } from "../refunds/live-intake.ts";
 
 export type ChatReply =
   | { type: "clarify"; text: string; missing: string[] }
   | { type: "awaiting_details"; missing: string[] }
   | { type: "submitted"; text: string; requestId: string }
-  | { type: "manual_review" | "refund_status" | "no_action"; text: string };
+  | { type: "transferred"; text: string; requestId: string }
+  | { type: "refund_status" | "no_action"; text: string };
 
 export interface ChatTurn {
   message: CustomerMessage;
   reply: ChatReply;
+  collected?: CollectedRefundFacts;
 }
 
 interface ConversationRow {
@@ -29,7 +31,8 @@ interface TurnRow {
 }
 
 function readTurn({ id, text, reply }: TurnRow): ChatTurn {
-  return { message: { id, text }, reply: JSON.parse(reply) as ChatReply };
+  const { collected, ...publicReply } = JSON.parse(reply) as ChatReply & { collected?: CollectedRefundFacts };
+  return { message: { id, text }, reply: publicReply as ChatReply, collected };
 }
 
 function hashToken(token: string) {
@@ -73,6 +76,18 @@ export function createConversations(db: DatabaseSync) {
   `);
   const insertTurn = db.prepare("INSERT INTO chat_turns VALUES (?, ?, ?, ?, ?)");
 
+  function transaction<T>(write: () => T) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const result = write();
+      db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
   return {
     create(accountId: string) {
       const id = randomUUID();
@@ -91,33 +106,29 @@ export function createConversations(db: DatabaseSync) {
     },
     append(
       conversationId: string, version: number, message: CustomerMessage,
-      knownOrder: KnownOrder | null, close: boolean, putReply: () => ChatReply,
+      knownOrder: KnownOrder | null, close: boolean, putReply: () => ChatReply, collected?: CollectedRefundFacts,
     ) {
-      db.exec("BEGIN IMMEDIATE");
-      try {
+      return transaction(() => {
         const existing = byMessage.get(conversationId, message.id) as TurnRow | undefined;
         if (existing) {
-          const replay = existing.text === message.text
+          return existing.text === message.text
             ? { type: "stored" as const, turn: readTurn(existing) }
             : { type: "message_conflict" as const };
-          db.exec("COMMIT");
-          return replay;
         }
 
-        const advanceResult = advance.run(Number(close), knownOrder && JSON.stringify(knownOrder), conversationId, version);
-        if (advanceResult.changes !== 1) {
-          db.exec("ROLLBACK");
+        if (advance.run(Number(close), knownOrder && JSON.stringify(knownOrder), conversationId, version).changes !== 1) {
           return { type: "stale_conversation" as const };
         }
-
         const reply = putReply();
-        insertTurn.run(conversationId, version + 1, message.id, message.text, JSON.stringify(reply));
-        db.exec("COMMIT");
-        return { type: "stored" as const, turn: { message, reply } };
-      } catch (error) {
-        db.exec("ROLLBACK");
-        throw error;
-      }
+        insertTurn.run(conversationId, version + 1, message.id, message.text, JSON.stringify({ ...reply, collected }));
+        return { type: "stored" as const, turn: { message, reply, collected } };
+      });
+    },
+    close<T>(id: string, version: number, knownOrder: KnownOrder | null, publish: () => T) {
+      return transaction(() => {
+        const updated = advance.run(1, knownOrder && JSON.stringify(knownOrder), id, version);
+        return updated.changes === 1 ? publish() : null;
+      });
     },
   };
 }

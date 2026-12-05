@@ -1,5 +1,5 @@
 import { refundExtraction } from "../agent/contract.ts";
-import type { Evidence, RefundContext, RefundDraft } from "../refunds/contracts.ts";
+import type { CollectedRefundFacts, Evidence, RefundContext, RefundDraft } from "../refunds/contracts.ts";
 import { hasId } from "./order-id.ts";
 import { refundQuantity as readQuantity } from "./quantity.ts";
 
@@ -13,7 +13,14 @@ const prompts = {
 
 type Missing = keyof typeof prompts;
 
-function ask(...missing: Missing[]) {
+interface Clarification {
+  type: "clarify";
+  missing: Missing[];
+  question: string;
+  facts?: CollectedRefundFacts;
+}
+
+function ask(...missing: Missing[]): Clarification {
   return { type: "clarify" as const, missing, question: missing.map(field => prompts[field]).join(" ") };
 }
 
@@ -59,6 +66,7 @@ export function checkDraft(raw: unknown, context: RefundContext) {
   if (intent === "refund_status") return { type: "refund_status" as const, action };
 
   const lines: RefundDraft["lines"] = [];
+  const collected: CollectedRefundFacts["lines"] = [];
   const selected = new Set<string>();
   const unresolved = new Set<Missing>();
   if (items.length === 0) unresolved.add("product");
@@ -80,6 +88,7 @@ export function checkDraft(raw: unknown, context: RefundContext) {
       ? quotedQuantity === quantity
       : quantity === 1 && line.quantity === 1;
     if (quantity === null || !confirmed) {
+      collected.push({ lineId: line.id, title: line.title, quantity: null, item });
       unresolved.add("quantity");
       continue;
     }
@@ -92,15 +101,14 @@ export function checkDraft(raw: unknown, context: RefundContext) {
         !Number.isSafeInteger(amountKopecks)) {
       return manualReview("invalid_line_amount");
     }
+    collected.push({ lineId: line.id, title: line.title, quantity, item });
     lines.push({ lineId: line.id, title: line.title, quantity, amountKopecks, item, quantitySource });
   }
 
   const reasonSource = locateQuote(reason);
-  if (!reasonSource) {
-    if (unresolved.size) return ask(...unresolved, "reason");
-    return ask("reason");
-  }
-  if (unresolved.size) return ask(...unresolved);
+  const facts: CollectedRefundFacts = { orderId: order.id, lines: collected, reason: reasonSource };
+  if (!reasonSource) return { ...ask(...unresolved, "reason"), facts };
+  if (unresolved.size) return { ...ask(...unresolved), facts };
 
   const requestedKopecks = lines.reduce((sum, line) => sum + line.amountKopecks, 0);
   if (!Number.isSafeInteger(requestedKopecks) || requestedKopecks <= 0) {
