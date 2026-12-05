@@ -24,7 +24,7 @@ let interval: ReturnType<typeof setInterval> | undefined;
 
 const lanes = [
   { id: "manual", title: "Вручную" },
-  { id: "assisted", title: "С заявкой Алисы" },
+  { id: "assisted", title: "С заявкой Агента" },
 ] as const;
 const running = computed(() => lanes.some(({ id }) => runs.value[id].state === "running"));
 const result = computed(() => {
@@ -131,7 +131,7 @@ function timestamp(run: Run) {
     </div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="result" class="timing-result">
-      С заявкой Алисы: {{ result.seconds >= 0 ? "быстрее на" : "дольше на" }} {{ Math.abs(result.seconds) }} с.
+      С заявкой Агента: {{ result.seconds >= 0 ? "быстрее на" : "дольше на" }} {{ Math.abs(result.seconds) }} с.
       Разница в числе вопросов: {{ result.questions }}.
     </p>
   </details>

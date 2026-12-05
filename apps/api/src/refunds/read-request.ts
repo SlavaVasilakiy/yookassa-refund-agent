@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { z } from "zod";
+import { createAliceAgent } from "../agent/alice.ts";
 import { liveIntake } from "./live-intake.ts";
 import { openRefundQueue, SubmissionConflict } from "./queue.ts";
 
@@ -21,7 +22,7 @@ const { YANDEX_API_KEY: key, YANDEX_FOLDER_ID: folder, YOOKASSA_MCP_TOKEN: token
 if (!filename || !accountId || !key?.trim() || !folder?.trim() || !token?.trim() ||
     (flags.length > 0 && !submitOption.success)) {
   console.error("Укажите файл переписки, ID проверенного аккаунта и при необходимости --submit с UUID обращения.");
-  console.error("Для подготовки заявки нужны настройки Alice Flash и MCP ЮKassa.");
+  console.error("Для подготовки заявки нужны настройки провайдера модели и MCP ЮKassa.");
   process.exitCode = 1;
 } else {
   try {
@@ -39,7 +40,7 @@ if (!filename || !accountId || !key?.trim() || !folder?.trim() || !token?.trim()
       if (existing) {
         console.info(JSON.stringify(existing, null, 2));
       } else {
-        const intake = liveIntake({ key: key.trim(), folder: folder.trim(), mcpToken: token.trim() });
+        const intake = liveIntake({ agent: createAliceAgent(key.trim(), folder.trim()), mcpToken: token.trim() });
         try {
           const { result } = await intake.process(accountId, customerMessages, null);
           const output = queue && submission && result.type === "refund_request"

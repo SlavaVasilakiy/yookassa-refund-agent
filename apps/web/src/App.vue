@@ -26,7 +26,7 @@ const fieldLabel: Record<string, string> = {
     <div class="mark" aria-hidden="true">↶</div>
     <div>
       <h1>Возвраты</h1>
-      <p>Демонстрация работы Alice Flash и ЮKassa MCP</p>
+      <p>Агент и платёжная сверка через ЮKassa MCP</p>
     </div>
   </header>
 
@@ -67,7 +67,7 @@ const fieldLabel: Record<string, string> = {
       <div ref="thread" class="thread" aria-live="polite" role="log">
         <p v-if="!bubbles.length" class="empty">Запустите сценарий, чтобы увидеть переписку.</p>
         <div v-for="bubble in bubbles" :key="bubble.id" class="bubble" :class="bubble.role">
-          <small>{{ bubble.role === "customer" ? "Клиент" : "Алиса" }}</small>
+          <small>{{ bubble.role === "customer" ? "Клиент" : "Агент" }}</small>
           <p>{{ bubble.text }}</p>
         </div>
         <p v-if="busy && bubbles.length" class="pending" role="status">Обрабатываем обращение…</p>

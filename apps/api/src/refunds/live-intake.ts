@@ -1,4 +1,4 @@
-import { createAliceAgent } from "../agent/alice.ts";
+import type { RefundAgent } from "../agent/contract.ts";
 import { reviewPayment } from "../mcp/yookassa.ts";
 import { openOrderRegistry } from "../orders/registry.ts";
 import { configuredReceiptReader } from "../yookassa/rest-config.ts";
@@ -10,14 +10,12 @@ export interface KnownOrder {
   reference: Evidence;
 }
 
-interface IntakeCredentials {
-  key: string;
-  folder: string;
+interface IntakeOptions {
+  agent: RefundAgent;
   mcpToken: string;
 }
 
-export function liveIntake(credentials: IntakeCredentials) {
-  const agent = createAliceAgent(credentials.key, credentials.folder);
+export function liveIntake({ agent, mcpToken }: IntakeOptions) {
   const registry = openOrderRegistry();
 
   return {
@@ -26,7 +24,7 @@ export function liveIntake(credentials: IntakeCredentials) {
       const result = await prepareRefund(
         { order: current?.order ?? null, orderReference: current?.reference, customerMessages },
         agent,
-        id => reviewPayment(credentials.mcpToken, id),
+        id => reviewPayment(mcpToken, id),
         async (reference, withItems) => {
           current = null;
           const link = registry.resolve(accountId, reference.quote);

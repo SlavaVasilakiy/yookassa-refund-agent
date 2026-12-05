@@ -24,7 +24,7 @@ export function registerDemoRoutes(manager: FastifyInstance, config: DemoSetting
     {
       id: "partial",
       title: "Частичный возврат",
-      description: "Клиент уточняет заказ, товар и причину. Алиса готовит заявку менеджеру.",
+      description: "Клиент уточняет заказ, товар и причину. Агент готовит заявку менеджеру.",
       messages: ["Здравствуйте, хочу вернуть покупку.", order, `${item} На товаре пятно.`],
       handoff: false,
     },
@@ -38,7 +38,7 @@ export function registerDemoRoutes(manager: FastifyInstance, config: DemoSetting
     {
       id: "status",
       title: "Где мой возврат",
-      description: "Алиса проверяет доступную информацию о возврате через ЮKassa.",
+      description: "Агент проверяет доступную информацию о возврате через ЮKassa.",
       messages: [`Подскажите, когда поступит возврат по заказу ${config.orderNumber}?`],
       handoff: false,
     },

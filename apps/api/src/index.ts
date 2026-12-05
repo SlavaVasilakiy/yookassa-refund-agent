@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { createAliceAgent } from "./agent/alice.ts";
 import { createApp } from "./app.ts";
 import { createConversations } from "./chat/conversations.ts";
 import { createHandoffs } from "./refunds/handoffs.ts";
@@ -17,11 +18,15 @@ const queue = db ? createRefundQueue(db) : undefined;
 const conversations = db ? createConversations(db) : undefined;
 const handoffs = db ? createHandoffs(db) : undefined;
 const credentials = z.object({ key: z.string().min(1), folder: z.string().min(1), mcpToken: z.string().min(1) });
-const intake = storeToken ? liveIntake(credentials.parse({
+const providerConfig = storeToken ? credentials.parse({
   key: process.env.YANDEX_API_KEY?.trim(),
   folder: process.env.YANDEX_FOLDER_ID?.trim(),
   mcpToken: process.env.YOOKASSA_MCP_TOKEN?.trim(),
-})) : undefined;
+}) : undefined;
+const intake = providerConfig ? liveIntake({
+  agent: createAliceAgent(providerConfig.key, providerConfig.folder),
+  mcpToken: providerConfig.mcpToken,
+}) : undefined;
 
 const demoConfig = z.object({
   accountId: z.string().trim().min(1), orderNumber: z.string().trim().min(1), itemName: z.string().trim().min(1),
