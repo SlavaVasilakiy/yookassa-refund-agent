@@ -61,3 +61,12 @@ npm run test:api
 ```bash
 npm run mcp:payment -- <payment-id>
 ```
+
+## Очередь менеджера
+
+Если задан случайный `MANAGER_API_TOKEN` длиной от 32 символов, локальный API принимает его в заголовке `Authorization: Bearer …`.
+
+- `GET /api/manager/refund-requests` возвращает список заявок со статусом и суммой. Доступны параметры `limit` и `offset`.
+- `GET /api/manager/refund-requests/:id` возвращает полную заявку, включая переписку, доказательства и результат проверки платежа.
+
+Заявки хранятся в локальной SQLite. Менеджер оформляет возврат в кабинете ЮKassa.
