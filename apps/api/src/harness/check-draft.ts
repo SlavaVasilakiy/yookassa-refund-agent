@@ -24,14 +24,23 @@ function manualReview(reason: string) {
 export function checkDraft(raw: unknown, context: RefundContext) {
   const parsed = refundExtraction.safeParse(raw);
   if (!parsed.success) return manualReview("invalid_agent_extraction");
-  const { intent, action, order: orderEvidence, reason, items } = parsed.data;
+  const { intent, action, order: orderQuote, reason, items } = parsed.data;
+  const orderEvidence = orderQuote.quote || orderQuote.messageId ? orderQuote : null;
   if (intent === "none") return { type: "no_action" as const };
   if (intent === "ambiguous") return ask("intent");
 
   const { order, customerMessages } = context;
   const messages = new Map(customerMessages.map(message => [message.id, message.text]));
-  function verified(evidence: Evidence | null): evidence is Evidence {
+  function verified(evidence: Evidence | null) {
     return Boolean(evidence?.quote.trim() && messages.get(evidence.messageId)?.includes(evidence.quote));
+  }
+
+  function locateQuote(evidence: Evidence | null): Evidence | null {
+    if (!evidence?.quote.trim()) return null;
+    if (verified(evidence)) return evidence;
+
+    const sources = customerMessages.filter(message => message.text.includes(evidence.quote));
+    return sources.length === 1 ? { messageId: sources[0].id, quote: evidence.quote } : null;
   }
 
   if (!verified(action) || (orderEvidence && !verified(orderEvidence))) {
@@ -39,7 +48,9 @@ export function checkDraft(raw: unknown, context: RefundContext) {
   }
   if (intent === "exchange") return manualReview("exchange_request");
   if (!order) {
-    if (orderEvidence) return manualReview("order_not_verified");
+    if (orderEvidence) {
+      return { type: "lookup_order" as const, intent, evidence: orderEvidence, action };
+    }
     return ask("order");
   }
   if (orderEvidence && !hasId(orderEvidence.quote.toLowerCase(), order.id.toLowerCase())) {
@@ -54,17 +65,18 @@ export function checkDraft(raw: unknown, context: RefundContext) {
 
   for (const selection of items) {
     const line = order.lines.find(({ id }) => id === selection.lineId);
-    if (!line || !verified(selection.item)) {
+    const item = locateQuote(selection.item);
+    if (!line || !item) {
       unresolved.add("product");
       continue;
     }
     if (selected.has(line.id)) return manualReview("duplicate_order_line");
     selected.add(line.id);
 
-    const { quantitySource } = selection;
-    const quantity = selection.quantity ?? (line.quantity === 1 && !quantitySource ? 1 : null);
-    const quotedQuantity = verified(quantitySource) ? readQuantity(quantitySource.quote) : null;
-    const confirmed = quantitySource
+    const quantitySource = locateQuote(selection.quantitySource);
+    const quantity = selection.quantity ?? (line.quantity === 1 && !selection.quantitySource ? 1 : null);
+    const quotedQuantity = quantitySource ? readQuantity(quantitySource.quote) : null;
+    const confirmed = selection.quantitySource
       ? quotedQuantity === quantity
       : quantity === 1 && line.quantity === 1;
     if (quantity === null || !confirmed) {
@@ -80,10 +92,11 @@ export function checkDraft(raw: unknown, context: RefundContext) {
         !Number.isSafeInteger(amountKopecks)) {
       return manualReview("invalid_line_amount");
     }
-    lines.push({ lineId: line.id, title: line.title, quantity, amountKopecks, item: selection.item, quantitySource });
+    lines.push({ lineId: line.id, title: line.title, quantity, amountKopecks, item, quantitySource });
   }
 
-  if (!verified(reason)) {
+  const reasonSource = locateQuote(reason);
+  if (!reasonSource) {
     if (unresolved.size) return ask(...unresolved, "reason");
     return ask("reason");
   }
@@ -97,7 +110,7 @@ export function checkDraft(raw: unknown, context: RefundContext) {
     orderId: order.id,
     lines,
     requestedKopecks,
-    evidence: { action, order: orderEvidence, reason },
+    evidence: { action, order: orderEvidence, reason: reasonSource },
   };
   return { type: "draft" as const, draft };
 }

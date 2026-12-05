@@ -89,3 +89,21 @@ test("uses the requested portion of a group and rejects an unsupported product q
   assert.equal(noItem.type, "clarify");
   assert.deepEqual(noItem.missing, ["product"]);
 });
+
+test("repairs a fact's message ID only if its exact quote has a unique source", () => {
+  const reply = {
+    ...extraction,
+    items: [{ ...extraction.items[0], item: source("u2", "книгу") }],
+  };
+
+  const verifiedUnique = checkDraft(reply, context);
+  assert.equal(verifiedUnique.type, "draft");
+  assert.deepEqual(verifiedUnique.draft.lines[0].item, source("u1", "книгу"));
+
+  const ambiguous = checkDraft(reply, {
+    ...context,
+    customerMessages: [...context.customerMessages, { id: "u3", text: "Да, книгу." }],
+  });
+  assert.equal(ambiguous.type, "clarify");
+  assert.deepEqual(ambiguous.missing, ["product"]);
+});

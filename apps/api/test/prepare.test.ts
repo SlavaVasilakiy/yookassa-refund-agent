@@ -15,7 +15,7 @@ const context: RefundContext = {
 const extraction = {
   intent: "return_item",
   action: { messageId: "u1", quote: "Хочу вернуть" },
-  order: null,
+  order: { messageId: "", quote: "" },
   items: [{
     lineId: "item-1",
     item: { messageId: "u1", quote: "книгу" },
@@ -61,4 +61,48 @@ test("does not contact the payment provider while waiting for a verified order",
   );
   assert.equal(result.type, "clarify");
   assert.deepEqual(result.missing, ["order"]);
+});
+
+test("resolve requires a verified quote and reads the payment linked to the same order", async () => {
+  const customerMessages = [{ id: "u1", text: "Хочу вернуть книгу из example-order. Обложка помята." }];
+  const quotedOrder = { messageId: "u1", quote: "example-order" };
+  const history = { status: "available", refunds: [] } as const;
+  const result = await prepareRefund(
+    { order: null, customerMessages },
+    {
+      extract: async ({ order }) => ({
+        ...extraction,
+        order: quotedOrder,
+        items: order ? extraction.items : [],
+      }),
+    },
+    async id => {
+      assert.equal(id, payment.id);
+      return { payment: { ...payment, amountKopecks: 77000 }, history: { ...history, refunds: [] } };
+    },
+    async (reference, withItems) => {
+      assert.equal(reference, quotedOrder.quote);
+      assert.equal(withItems, true);
+      return context.order;
+    },
+  );
+  assert.equal(result.type, "manual_review");
+  assert.equal(result.reason, "receipt_total_mismatch");
+});
+
+test("does not read payment details for an order unverified in the current account", async () => {
+  const customerMessages = [{ id: "u1", text: "Хочу вернуть книгу из example-order." }];
+  const result = await prepareRefund(
+    { order: null, customerMessages },
+    {
+      extract: async () => ({
+        ...extraction, order: { messageId: "u1", quote: "example-order" }, reason: null, items: [],
+      }),
+    },
+    () => assert.fail("No payment lookup allowed"),
+    async () => null,
+  );
+  assert.equal(result.type, "manual_review");
+  assert.equal(result.reason, "order_not_verified");
+  assert.equal("payment" in result, false);
 });
