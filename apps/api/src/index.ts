@@ -2,13 +2,10 @@ import { z } from "zod";
 import { createAliceAgent } from "./agent/alice.ts";
 import { createApp } from "./app.ts";
 import { createConversations } from "./chat/conversations.ts";
-import { demoCases } from "./demo/cases.ts";
-import { publicRuns } from "./demo/public-runs.ts";
 import { createHandoffs } from "./refunds/handoffs.ts";
 import { liveIntake } from "./refunds/live-intake.ts";
 import { createRefundQueue } from "./refunds/queue.ts";
 import { openLocalDatabase } from "./storage/sqlite.ts";
-import { configuredReceiptReader } from "./yookassa/rest-config.ts";
 
 const port = z.coerce.number().int().min(1).max(65535).parse(process.env.PORT ?? 3001);
 const secret = z.string().min(32).optional();
@@ -42,27 +39,11 @@ const demo = storeToken && conversations && intake && demoConfig.success
   ? { ...demoConfig.data, conversations, findOrder: intake.findOrder }
   : undefined;
 
-async function openPublicDemo() {
-  if (process.env.PUBLIC_DEMO_ENABLED !== "true" || !demo || !intake || !db) return undefined;
-  try {
-    const order = demo.findOrder(demo.accountId, demo.orderNumber);
-    if (!order) throw new Error("Demo order is not registered");
-    const payment = await configuredReceiptReader().readPayment(order.id, order.paymentId);
-    if (!payment.test) throw new Error("Demo payment is outside the test shop");
-    const cases = demoCases(demo.orderNumber, demo.itemName);
-    return { cases, runs: publicRuns(db, cases, intake, demo.accountId, order.id) };
-  } catch {
-    console.error("Public demo is unavailable because the sandbox order could not be verified.");
-    return undefined;
-  }
-}
-
 const app = createApp(
   managerToken && queue ? { token: managerToken, queue, handoffs, demo } : undefined,
   storeToken && conversations && queue && intake && handoffs ? {
     storeToken, conversations, intake, queue, handoffs,
   } : undefined,
-  await openPublicDemo(),
 );
 app.addHook("onClose", async () => {
   intake?.close();

@@ -208,12 +208,3 @@ code { overflow-wrap: anywhere; font-size: .82rem; }
   .receipt-line { grid-template-columns: auto 1fr; }
   .receipt-line small { grid-column: 2; }
 }
-.sign-in-toggle {
-  margin-left: auto;
-  padding: .46rem .75rem;
-  border: 1px solid #888cc4;
-  border-radius: 9px;
-  color: inherit;
-  background: transparent;
-  font-size: .85rem;
-}

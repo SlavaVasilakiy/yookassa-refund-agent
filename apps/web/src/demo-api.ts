@@ -37,18 +37,6 @@ export interface DemoSession {
   handoff: boolean;
 }
 
-export interface PublicRun {
-  id: string;
-  token: string;
-  messages: string[];
-}
-
-export interface PublicStep {
-  step: { message: { id: string; text: string }; reply: ChatReply };
-  detail: ManagerDetail | null;
-  done: boolean;
-}
-
 export interface ChatReply {
   type: "clarify" | "awaiting_details" | "submitted" | "transferred" | "refund_status" | "no_action";
   text?: string;
@@ -85,7 +73,6 @@ class ApiError extends Error {
 
 export function localError(error: unknown) {
   if (error instanceof ApiError && error.status === 401) return "Проверьте токен менеджера.";
-  if (error instanceof ApiError && error.status === 429) return "Достигнут лимит запусков демо. Попробуйте позже.";
   if (error instanceof ApiError && error.status === 404) return "Этот раздел недоступен. Проверьте настройку демо.";
   return "Запрос не прошёл. Проверьте подключение и повторите.";
 }
@@ -93,10 +80,7 @@ export function localError(error: unknown) {
 async function call<T>(path: string, token: string, body?: object): Promise<T> {
   const response = await fetch(`/api${path}`, {
     method: body === undefined ? "GET" : "POST",
-    headers: {
-      ...(token && { Authorization: `Bearer ${token}` }),
-      ...(body && { "Content-Type": "application/json" }),
-    },
+    headers: { Authorization: `Bearer ${token}`, ...(body && { "Content-Type": "application/json" }) },
     body: body && JSON.stringify(body),
     signal: AbortSignal.timeout(95_000),
   });
@@ -113,10 +97,6 @@ function queuePath(type: QueueItem["type"]) {
 }
 
 export const demoApi = {
-  publicCases: () => call<{ items: DemoCase[] }>("/demo/cases", ""),
-  openPublic: (caseId: string) => call<PublicRun>("/demo/runs", "", { caseId }),
-  publicStep: (run: PublicRun, position: number) =>
-    call<PublicStep>(`/demo/runs/${encodeURIComponent(run.id)}/step`, run.token, { position }),
   manualCase: (token: string) => call<ManualCase>("/manager/demo/manual-case", token),
   async searchManualOrder(token: string, number: string) {
     const result = await call<{ order: { number: string } | null }>(

@@ -1,4 +1,4 @@
-import { computed, nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { demoApi, localError } from "./demo-api";
 import type { ChatReply, DemoCase, DemoSession, ManagerDetail, QueueItem } from "./demo-api";
 
@@ -10,10 +10,7 @@ interface Bubble {
 
 export function useDemo() {
   const credentials = ref("");
-  const mode = ref<"loading" | "visitor" | "manager" | "unavailable">("loading");
-  const connected = computed(() => mode.value === "visitor" || mode.value === "manager");
-  const manager = computed(() => mode.value === "manager");
-  const resultNote = ref("");
+  const connected = ref(false);
   const cases = ref<DemoCase[]>([]);
   const selected = ref("");
   const entries = ref<QueueItem[]>([]);
@@ -26,7 +23,7 @@ export function useDemo() {
   const running = ref("");
   const thread = ref<HTMLElement | null>(null);
   const closed = ref(false);
-  const active = computed(() => manager.value && Boolean(session.value) && !closed.value);
+  const active = computed(() => Boolean(session.value) && !closed.value);
   const session = ref<DemoSession | null>(null);
   let managerToken = "";
   const unsent = ref<{ id: string; text: string } | null>(null);
@@ -42,17 +39,6 @@ export function useDemo() {
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
   }
 
-  onMounted(async () => {
-    try {
-      const result = await demoApi.publicCases();
-      cases.value = result.items;
-      selected.value = result.items[0]?.id ?? "";
-      mode.value = "visitor";
-    } catch {
-      mode.value = "unavailable";
-    }
-  });
-
   async function connect() {
     if (!credentials.value.trim() || busy.value) return;
     busy.value = true;
@@ -63,10 +49,7 @@ export function useDemo() {
       await refreshQueue();
       cases.value = result.items;
       selected.value = result.items[0]?.id ?? "";
-      mode.value = "manager";
-      bubbles.value = [];
-      detail.value = null;
-      resultNote.value = "";
+      connected.value = true;
       credentials.value = "";
     } catch (failure) {
       managerToken = "";
@@ -115,23 +98,6 @@ export function useDemo() {
     await receive(reply);
   }
 
-  async function runPublic() {
-    const started = await demoApi.openPublic(running.value);
-    for (const [index, text] of started.messages.entries()) {
-      bubble("customer", text);
-      const response = await demoApi.publicStep(started, index + 1);
-      if (response.step.reply.text) bubble("assistant", response.step.reply.text);
-      if (!response.done) continue;
-
-      detail.value = response.detail;
-      if (response.detail?.type === "manual_handoff" && response.step.reply.type !== "transferred") {
-        bubble("assistant", "Переписка и собранные данные готовы для менеджера.");
-      }
-      if (response.step.reply.type === "refund_status") resultNote.value = response.step.reply.text ?? "";
-      break;
-    }
-  }
-
   async function run() {
     if (!selected.value || busy.value) return;
     busy.value = true;
@@ -139,17 +105,12 @@ export function useDemo() {
     error.value = "";
     bubbles.value = [];
     detail.value = null;
-    resultNote.value = "";
     detailVersion += 1;
     draft.value = "";
     closed.value = false;
     session.value = null;
     unsent.value = null;
     try {
-      if (!manager.value) {
-        await runPublic();
-        return;
-      }
       const started = await demoApi.open(managerToken, running.value);
       session.value = started;
       for (const message of started.messages) {
@@ -194,7 +155,7 @@ export function useDemo() {
   }
 
   return {
-    credentials, connected, manager, mode, resultNote, cases, selected, entries, detail, bubbles, draft, busy, error,
+    credentials, connected, cases, selected, entries, detail, bubbles, draft, busy, error,
     running, thread, active, preparedDemoId, connect, inspect, run, send, handoff,
     loadManualCase: () => demoApi.manualCase(managerToken),
     manualDesk: {
