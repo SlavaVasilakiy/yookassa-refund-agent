@@ -7,7 +7,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test",
     "mcp:payment": "node --env-file-if-exists=../../.env src/mcp/read-payment.ts",
-    "refund:prepare": "node --env-file-if-exists=../../.env src/refunds/read-request.ts"
+    "refund:prepare": "node --env-file-if-exists=../../.env src/refunds/read-request.ts",
+    "orders:link": "node --env-file-if-exists=../../.env src/orders/link.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",

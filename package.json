@@ -14,7 +14,8 @@
     "typecheck": "npm run typecheck --workspaces",
     "test:api": "npm test -w @refund/api",
     "mcp:payment": "npm run mcp:payment -w @refund/api --",
-    "refund:prepare": "npm run refund:prepare -w @refund/api --"
+    "refund:prepare": "npm run refund:prepare -w @refund/api --",
+    "orders:link": "npm run orders:link -w @refund/api --"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
