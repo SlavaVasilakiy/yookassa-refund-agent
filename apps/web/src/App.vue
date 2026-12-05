@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import DialogueUsage from "./DialogueUsage.vue";
 import ManagerRequestCard from "./ManagerRequestCard.vue";
 import { useDemo } from "./use-demo";
 import ManagerTiming from "./ManagerTiming.vue";
 
 const {
-  credentials, connected, cases, selected, detail, bubbles, draft, busy, error,
+  credentials, connected, cases, selected, detail, usage, usageUnavailable, bubbles, draft, busy, error,
   running, thread, active, assistedReady, connect, run, send, handoff, loadManualCase, manualDesk,
 } = useDemo();
 
@@ -72,6 +73,7 @@ const questions = computed(() => bubbles.value.reduce((count, bubble) => (
         <button class="primary" type="submit" :disabled="busy || !draft.trim()">Отправить</button>
       </form>
       <button v-if="active" type="button" class="ghost" :disabled="busy" @click="handoff">Позвать менеджера</button>
+      <DialogueUsage v-if="usage || usageUnavailable" :usage="usage" :unavailable="usageUnavailable" />
     </section>
 
     <section class="panel manager" aria-labelledby="manager-title">

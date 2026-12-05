@@ -1,6 +1,6 @@
 import { computed, nextTick, ref } from "vue";
 import { demoApi, localError } from "./demo-api";
-import type { ChatReply, DemoCase, DemoSession, ManagerDetail } from "./demo-api";
+import type { ChatReply, DemoCase, DemoSession, DialogueUsage, ManagerDetail } from "./demo-api";
 
 interface Bubble {
   id: string;
@@ -14,6 +14,8 @@ export function useDemo() {
   const cases = ref<DemoCase[]>([]);
   const selected = ref("");
   const detail = ref<ManagerDetail | null>(null);
+  const usage = ref<DialogueUsage | null>(null);
+  const usageUnavailable = ref(false);
   const bubbles = ref<Bubble[]>([]);
   const draft = ref("");
   const busy = ref(false);
@@ -63,15 +65,29 @@ export function useDemo() {
     }
   }
 
+  async function refreshUsage(current: DemoSession) {
+    try {
+      usage.value = await demoApi.usage(managerToken, current);
+      usageUnavailable.value = false;
+    } catch {
+      usageUnavailable.value = true;
+    }
+  }
+
   async function sendTurn(text: string) {
-    if (!session.value) return;
+    const current = session.value;
+    if (!current) return;
     if (!unsent.value || unsent.value.text !== text) {
       unsent.value = { id: crypto.randomUUID(), text };
       bubble("customer", text);
     }
-    const { reply } = await demoApi.send(session.value, unsent.value.id, text);
-    unsent.value = null;
-    await receive(reply);
+    try {
+      const { reply } = await demoApi.send(current, unsent.value.id, text);
+      unsent.value = null;
+      await receive(reply);
+    } finally {
+      await refreshUsage(current);
+    }
   }
 
   async function run() {
@@ -81,6 +97,8 @@ export function useDemo() {
     error.value = "";
     bubbles.value = [];
     detail.value = null;
+    usage.value = null;
+    usageUnavailable.value = false;
     draft.value = "";
     closed.value = false;
     session.value = null;
@@ -129,7 +147,7 @@ export function useDemo() {
   }
 
   return {
-    credentials, connected, cases, selected, detail, bubbles, draft, busy, error,
+    credentials, connected, cases, selected, detail, usage, usageUnavailable, bubbles, draft, busy, error,
     running, thread, active, assistedReady, connect, run, send, handoff,
     loadManualCase: () => demoApi.manualCase(managerToken),
     manualDesk: {

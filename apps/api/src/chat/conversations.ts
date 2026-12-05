@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { CollectedRefundFacts, CustomerMessage } from "../refunds/contracts.ts";
 import type { KnownOrder } from "../refunds/live-intake.ts";
+import { createUsageStore } from "./usage-store.ts";
 
 export type ChatReply =
   | { type: "clarify"; text: string; missing: string[] }
@@ -89,6 +90,7 @@ export function createConversations(db: DatabaseSync) {
   }
 
   return {
+    ...createUsageStore(db),
     create(accountId: string) {
       const id = randomUUID();
       const token = randomBytes(32).toString("base64url");

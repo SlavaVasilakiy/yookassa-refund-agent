@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { OrderLine } from "../refunds/contracts.ts";
+import { trackCall } from "../usage.ts";
 import { readRefundPages } from "./refund-history.ts";
 import { rubles } from "./rub.ts";
 
@@ -42,16 +43,19 @@ const paymentDetails = paymentLink.extend({
 export function createReceiptReader(shopId: string, secret: string) {
   const authorization = `Basic ${Buffer.from(`${shopId}:${secret}`).toString("base64")}`;
 
-  async function get(path: string, query?: URLSearchParams) {
+  function get(path: "receipts" | "refunds" | `payments/${string}`, query?: URLSearchParams) {
     const url = new URL(`https://api.yookassa.ru/v3/${path}`);
     if (query) url.search = query.toString();
-    const response = await fetch(url, {
-      redirect: "error",
-      headers: { Authorization: authorization },
-      signal: AbortSignal.timeout(10_000),
+    const resource = path === "receipts" || path === "refunds" ? path : "payments";
+    return trackCall(`rest:${resource}`, async () => {
+      const response = await fetch(url, {
+        redirect: "error",
+        headers: { Authorization: authorization },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!response.ok) throw new Error(`YooKassa REST HTTP ${response.status}`);
+      return await response.json() as unknown;
     });
-    if (!response.ok) throw new Error(`YooKassa REST HTTP ${response.status}`);
-    return await response.json() as unknown;
   }
 
   async function readLines(paymentId: string): Promise<OrderLine[]> {

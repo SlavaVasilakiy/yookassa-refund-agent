@@ -13,6 +13,7 @@ export interface DemoSettings {
 }
 
 const selection = z.strictObject({ caseId: z.string().min(1) });
+const conversationId = z.strictObject({ id: z.uuid() });
 const orderNumber = z.strictObject({
   number: z.string().trim().regex(/^[\p{L}\p{N}][\p{L}\p{N}_-]{0,63}$/u),
 });
@@ -44,6 +45,12 @@ export function registerDemoRoutes(manager: FastifyInstance, config: DemoSetting
   manager.get("/demo/cases", async () => ({
     items: cases.map(({ id, title, description }) => ({ id, title, description })),
   }));
+
+  manager.get("/demo/conversations/:id/usage", async (request, reply) => {
+    const input = conversationId.safeParse(request.params);
+    const usage = input.success && config.conversations.readUsage(input.data.id, config.accountId);
+    return usage || reply.code(404).send({ error: "conversation_not_found" });
+  });
 
   manager.get("/demo/manual-case", async () => ({
     initial: cases[0].messages[0],

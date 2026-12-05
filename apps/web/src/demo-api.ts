@@ -36,6 +36,20 @@ export interface DemoSession {
   messages: string[];
 }
 
+export interface DialogueUsage {
+  model: {
+    calls: number;
+    failed: number;
+    input: number;
+    output: number;
+    cached: number;
+    reportedCalls: number;
+    pricedCalls: number;
+    costMicrorubles: number;
+  } | null;
+  reads: { operation: string; calls: number; failed: number }[];
+}
+
 export interface ChatReply {
   type: "clarify" | "awaiting_details" | "submitted" | "transferred" | "refund_status" | "refund_offer" | "no_action";
   text?: string;
@@ -77,12 +91,12 @@ export function localError(error: unknown) {
   return "Запрос не прошёл. Проверьте подключение и повторите.";
 }
 
-async function call<T>(path: string, token: string, body?: object): Promise<T> {
+async function call<T>(path: string, token: string, body?: object, timeoutMs = 95_000): Promise<T> {
   const response = await fetch(`/api${path}`, {
     method: body === undefined ? "GET" : "POST",
     headers: { Authorization: `Bearer ${token}`, ...(body && { "Content-Type": "application/json" }) },
     body: body && JSON.stringify(body),
-    signal: AbortSignal.timeout(95_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) throw new ApiError(response.status);
   return await response.json() as T;
@@ -106,6 +120,8 @@ export const demoApi = {
     call<ManualPayment>(`/manager/demo/manual/orders/${encodeURIComponent(number)}/payment`, token),
   cases: (token: string) => call<{ items: DemoCase[] }>("/manager/demo/cases", token),
   open: (token: string, caseId: string) => call<DemoSession>("/manager/demo/conversations", token, { caseId }),
+  usage: (token: string, session: DemoSession) =>
+    call<DialogueUsage>(`/manager/demo/conversations/${encodeURIComponent(session.id)}/usage`, token, undefined, 5_000),
   send: (session: DemoSession, id: string, text: string) =>
     call<{ reply: ChatReply }>(`${chatPath(session)}/messages`, session.token, { id, text }),
   handoff: (session: DemoSession) => call<ChatReply>(`${chatPath(session)}/handoff`, session.token, {}),

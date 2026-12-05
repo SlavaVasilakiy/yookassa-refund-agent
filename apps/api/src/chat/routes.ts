@@ -6,6 +6,7 @@ import type { RefundHandoffs } from "../refunds/handoffs.ts";
 import type { KnownOrder, RefundIntake } from "../refunds/live-intake.ts";
 import type { RefundQueue } from "../refunds/queue.ts";
 import { describeRefundStatus } from "../refunds/status.ts";
+import { conversationUsage } from "../usage.ts";
 import type { ChatReply, ChatTurn, Conversations } from "./conversations.ts";
 
 export interface ChatRoutes {
@@ -143,9 +144,10 @@ export function registerChatRoutes(app: FastifyInstance, { storeToken, conversat
       };
       const activeRefund = lastTurn?.collected?.orderId === current.knownOrder?.order.id
         ? lastTurn?.collected?.refundAction : undefined;
-      const { result, knownOrder } = await intake.process(current.accountId, messages, current.knownOrder, {
-        agentReplies, refundOffer, activeRefund,
-      });
+      const { result, knownOrder } = await conversationUsage.run(
+        event => conversations.recordUsage(current.id, event),
+        () => intake.process(current.accountId, messages, current.knownOrder, { agentReplies, refundOffer, activeRefund }),
+      );
       const collected = result.type === "refund_status"
         ? {
           orderId: result.orderId, orderReference: result.orderReference ?? undefined, payment: result.payment,
