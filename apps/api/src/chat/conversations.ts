@@ -8,7 +8,7 @@ export type ChatReply =
   | { type: "awaiting_details"; missing: string[] }
   | { type: "submitted"; text: string; requestId: string }
   | { type: "transferred"; text: string; requestId: string }
-  | { type: "refund_status" | "no_action"; text: string };
+  | { type: "refund_status" | "refund_offer" | "no_action"; text: string };
 
 export interface ChatTurn {
   message: CustomerMessage;

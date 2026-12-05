@@ -18,7 +18,7 @@ const completion = z.object({
 
 export function createAliceAgent(apiKey: string, folderId: string): RefundAgent {
   return {
-    async extract({ order, customerMessages }) {
+    async extract({ order, customerMessages, agentReplies, refundOffer, activeRefund }) {
       const orderContext = order ? {
         id: order.id,
         lines: order.lines.map(({ id, title, quantity }) => ({ id, title, quantity })),
@@ -47,6 +47,9 @@ export function createAliceAgent(apiKey: string, folderId: string): RefundAgent 
             { role: "user", content: JSON.stringify({
               latestMessage: customerMessages.at(-1) ?? null,
               previousMessages: customerMessages.slice(0, -1),
+              agentReplies,
+              refundOffer,
+              activeRefund,
               order: orderContext,
             }) },
           ],

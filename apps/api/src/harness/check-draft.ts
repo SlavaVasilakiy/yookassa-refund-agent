@@ -31,15 +31,44 @@ function manualReview(reason: string) {
 export function checkDraft(raw: unknown, context: RefundContext) {
   const parsed = refundExtraction.safeParse(raw);
   if (!parsed.success) return manualReview("invalid_agent_extraction");
-  const { managerRequest, intent, action, order: orderQuote, reason, items } = parsed.data;
+  const { managerRequest, applicationReply, intent: extractedIntent, order: orderQuote, reason, items } = parsed.data;
   const { order, customerMessages } = context;
+  const latest = customerMessages.at(-1);
   if (managerRequest) {
-    const latest = customerMessages.at(-1);
     return latest?.id === managerRequest.messageId && managerRequest.quote.trim() && latest.text.includes(managerRequest.quote)
       ? manualReview("customer_requested_handoff")
       : ask("intent");
   }
-  const orderEvidence = orderQuote.quote || orderQuote.messageId ? orderQuote : null;
+  let intent: typeof extractedIntent | "refund_request_status" = extractedIntent;
+  let action = parsed.data.action;
+  const acceptingOffer = applicationReply?.type === "accept_offer";
+  if (applicationReply) {
+    if (!latest || !applicationReply.quote.trim() || !latest.text.includes(applicationReply.quote)) return ask("intent");
+    switch (applicationReply.type) {
+      case "decline_offer":
+        return context.refundOffer ? { type: "no_action" as const } : ask("intent");
+      case "provide_details":
+        if (!context.activeRefund) return ask("intent");
+        action = context.activeRefund;
+        intent = "return_item";
+        break;
+      case "accept_offer":
+        if (!context.refundOffer) return ask("intent");
+        action = { messageId: latest.id, quote: applicationReply.quote };
+        intent = context.refundOffer.hasRequest ? "refund_request_status" : "return_item";
+        break;
+      case "previously_filed":
+        action = { messageId: latest.id, quote: applicationReply.quote };
+        intent = "refund_request_status";
+        break;
+    }
+  }
+  const extractedOrder = orderQuote.quote || orderQuote.messageId ? orderQuote : null;
+  let orderEvidence = extractedOrder ?? (applicationReply ? context.refundOffer?.reference ?? null : null);
+  if (acceptingOffer) orderEvidence = context.refundOffer?.reference ?? null;
+  if (applicationReply?.type === "provide_details" && extractedOrder?.messageId !== latest?.id) {
+    orderEvidence = context.orderReference ?? null;
+  }
   if (intent === "none") return { type: "no_action" as const };
   if (intent === "ambiguous") return ask("intent");
 
@@ -48,12 +77,22 @@ export function checkDraft(raw: unknown, context: RefundContext) {
     return Boolean(evidence?.quote.trim() && messages.get(evidence.messageId)?.includes(evidence.quote));
   }
 
+  if (acceptingOffer && extractedOrder && context.refundOffer &&
+      (!verified(extractedOrder) || !hasId(extractedOrder.quote.toUpperCase(), context.refundOffer.orderId.toUpperCase()))) {
+    return ask("order");
+  }
+
   function locateQuote(evidence: Evidence | null): Evidence | null {
     if (!evidence?.quote.trim()) return null;
     if (verified(evidence)) return evidence;
 
     const sources = customerMessages.filter(message => message.text.includes(evidence.quote));
-    return sources.length === 1 ? { messageId: sources[0].id, quote: evidence.quote } : null;
+    if (sources.length === 1) return { messageId: sources[0].id, quote: evidence.quote };
+    if (sources.length) return null;
+
+    const literal = evidence.quote.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const quote = messages.get(evidence.messageId)?.match(new RegExp(literal, "iu"))?.[0];
+    return quote ? { messageId: evidence.messageId, quote } : null;
   }
 
   if (!verified(action) || (orderEvidence && !verified(orderEvidence))) {
@@ -70,6 +109,7 @@ export function checkDraft(raw: unknown, context: RefundContext) {
     return { type: "lookup_order" as const, intent, evidence: orderEvidence, action };
   }
   if (intent === "refund_status") return { type: "refund_status" as const, action };
+  if (intent === "refund_request_status") return { type: "refund_request_status" as const, action };
 
   const lines: RefundDraft["lines"] = [];
   const collected: CollectedRefundFacts["lines"] = [];
@@ -112,7 +152,7 @@ export function checkDraft(raw: unknown, context: RefundContext) {
   }
 
   const reasonSource = locateQuote(reason);
-  const facts: CollectedRefundFacts = { orderId: order.id, lines: collected, reason: reasonSource };
+  const facts: CollectedRefundFacts = { orderId: order.id, lines: collected, reason: reasonSource, refundAction: action };
   if (!reasonSource) return { ...ask(...unresolved, "reason"), facts };
   if (unresolved.size) return { ...ask(...unresolved), facts };
 

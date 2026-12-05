@@ -163,6 +163,7 @@ test("a request for a person after a status check hands off the verified payment
           async extract() {
             return {
               managerRequest: customerMessages.length === 1 ? null : { messageId: request.id, quote: request.text },
+              applicationReply: null,
               intent: "refund_status", action: { messageId: question.id, quote: question.text },
               order: { messageId: question.id, quote: "order-1" }, reason: null, items: [],
             };
@@ -182,7 +183,7 @@ test("a request for a person after a status check hands off the verified payment
       headers: { authorization: `Bearer ${chat.token}` }, payload: message,
     });
     const status = await send(question);
-    assert.equal(status.json().reply.type, "refund_status");
+    assert.equal(status.json().reply.type, "refund_offer");
     assert.equal("collected" in status.json().reply, false);
     const response = await send(request);
     assert.equal(response.statusCode, 200);

@@ -18,6 +18,7 @@ const context: RefundContext = {
 const source = (messageId: string, quote: string) => ({ messageId, quote });
 const extraction = {
   managerRequest: null,
+  applicationReply: null,
   intent: "return_item",
   action: source("u1", "Хочу вернуть"),
   order: source("u1", "example-order"),
@@ -72,6 +73,37 @@ test("collects missing product and reason in one turn", () => {
 test("routes a status question away from preparation of a new refund", () => {
   const result = checkDraft({ ...extraction, intent: "refund_status" }, context);
   assert.equal(result.type, "refund_status");
+});
+
+test("accepts the preceding offer only for its verified order and distinguishes a previously filed request", () => {
+  const latest = { id: "u3", text: "Давайте, оформим." };
+  const reply = { ...extraction, intent: "refund_status", applicationReply: { type: "accept_offer", quote: latest.text } };
+  const current = { ...context, customerMessages: [...context.customerMessages, latest] };
+  assert.equal(checkDraft(reply, current).type, "clarify");
+  const refundOffer = { orderId: "example-order", reference: extraction.order, hasRequest: false };
+  const confirmed = checkDraft(reply, { ...current, order: null, refundOffer });
+  assert.equal(confirmed.type, "lookup_order");
+  assert.equal(confirmed.intent, "return_item");
+  assert.deepEqual(confirmed.action, source(latest.id, latest.text));
+  const filed = { ...latest, text: "Но заявку я уже подавал." };
+  const disputed = checkDraft({ ...reply, applicationReply: { type: "previously_filed", quote: filed.text } }, {
+    ...context, customerMessages: [...context.customerMessages, filed], refundOffer,
+  });
+  assert.deepEqual(disputed, { type: "refund_request_status", action: source(filed.id, filed.text) });
+});
+
+test("an answer to a clarification reuses the confirmed action and order and keeps the customer's original wording", () => {
+  const result = checkDraft({
+    ...extraction,
+    intent: "refund_status",
+    applicationReply: { type: "provide_details", quote: "Одну" },
+    order: source("u1", "заказ example-order"),
+    items: [{ ...extraction.items[0], item: source("u1", "Книгу") }],
+  }, { ...context, orderReference: extraction.order, activeRefund: extraction.action });
+  assert.equal(result.type, "draft");
+  assert.deepEqual(result.draft.evidence.action, extraction.action);
+  assert.deepEqual(result.draft.evidence.order, extraction.order);
+  assert.equal(result.draft.lines[0].item.quote, "книгу");
 });
 
 test("requires a manager request to cite the current customer message", () => {

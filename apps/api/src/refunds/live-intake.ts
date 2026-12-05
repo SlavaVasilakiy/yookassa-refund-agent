@@ -2,7 +2,7 @@ import type { RefundAgent } from "../agent/contract.ts";
 import { reviewPayment } from "../mcp/yookassa.ts";
 import { openOrderRegistry } from "../orders/registry.ts";
 import { configuredReceiptReader } from "../yookassa/rest-config.ts";
-import type { CustomerMessage, Evidence, TrustedOrder } from "./contracts.ts";
+import type { CustomerMessage, Evidence, RefundContext, TrustedOrder } from "./contracts.ts";
 import { prepareRefund } from "./prepare.ts";
 
 export interface KnownOrder {
@@ -19,10 +19,13 @@ export function liveIntake({ agent, mcpToken }: IntakeOptions) {
   const registry = openOrderRegistry();
 
   return {
-    async process(accountId: string, customerMessages: readonly CustomerMessage[], knownOrder: KnownOrder | null) {
+    async process(
+      accountId: string, customerMessages: readonly CustomerMessage[], knownOrder: KnownOrder | null,
+      dialogue?: Pick<RefundContext, "agentReplies" | "refundOffer" | "activeRefund">,
+    ) {
       let current = knownOrder;
       const result = await prepareRefund(
-        { order: current?.order ?? null, orderReference: current?.reference, customerMessages },
+        { order: current?.order ?? null, orderReference: current?.reference, customerMessages, ...dialogue },
         agent,
         async (id, orderId) => {
           const review = await reviewPayment(mcpToken, id);

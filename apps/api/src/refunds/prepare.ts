@@ -19,7 +19,7 @@ export async function prepareRefund(
   }
 
   async function interpret(order: TrustedOrder | null) {
-    const trusted = { order, customerMessages };
+    const trusted = { ...context, order };
     try {
       return checkDraft(await agent.extract(trusted), trusted);
     } catch {
@@ -44,14 +44,17 @@ export async function prepareRefund(
     }
 
     orderReference = evidence;
-    result = intent === "refund_status"
-      ? { type: "refund_status", action }
-      : await interpret(order);
+    if (intent === "return_item") result = await interpret(order);
+    else if (intent === "refund_status") result = { type: "refund_status", action };
+    else result = { type: "refund_request_status", action };
   }
 
   if (result.type === "manual_review") return { ...result, customerMessages };
-  if (result.type !== "draft" && result.type !== "refund_status") return result;
+  if (result.type !== "draft" && result.type !== "refund_status" && result.type !== "refund_request_status") return result;
   if (!order) return manualReview("order_not_verified");
+  if (result.type === "refund_request_status") {
+    return { ...result, orderId: order.id, paymentId: order.paymentId };
+  }
 
   let review: PaymentReview;
   try {
@@ -66,7 +69,7 @@ export async function prepareRefund(
     if (history.status === "unavailable") {
       return { ...manualReview("refund_history_unavailable"), orderId: order.id, payment };
     }
-    return { ...result, orderId: order.id, payment, history };
+    return { ...result, orderId: order.id, orderReference, payment, history };
   }
   if (payment.status !== "succeeded") {
     return { ...manualReview("payment_unconfirmed"), intake: result, payment };

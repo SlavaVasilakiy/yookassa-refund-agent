@@ -44,6 +44,7 @@ export function createRefundQueue(db: DatabaseSync) {
     ) STRICT;
 
     CREATE INDEX IF NOT EXISTS refund_requests_by_date ON refund_requests (created_at DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS refund_requests_by_account_order ON refund_requests (account_id, order_id);
   `);
 
   const bySubmission = db.prepare(`
@@ -54,6 +55,7 @@ export function createRefundQueue(db: DatabaseSync) {
     SELECT id, created_at AS createdAt, source_hash AS sourceHash, payload
     FROM refund_requests WHERE id = ?
   `);
+  const byAccountOrder = db.prepare("SELECT 1 FROM refund_requests WHERE account_id = ? AND order_id = ? LIMIT 1");
   const append = db.prepare(`
     INSERT INTO refund_requests
       (id, created_at, account_id, source_key, source_hash, order_id, requested_kopecks, payload)
@@ -74,6 +76,9 @@ export function createRefundQueue(db: DatabaseSync) {
 
   return {
     findSubmission,
+    hasForOrder(accountId: string, orderId: string) {
+      return byAccountOrder.get(accountId, orderId) !== undefined;
+    },
     enqueue(submission: Submission, request: ManagerRefundRequest) {
       append.run(randomUUID(), new Date().toISOString(), submission.accountId, submission.key,
         submission.sourceHash, request.orderId, request.requestedKopecks, JSON.stringify(request));

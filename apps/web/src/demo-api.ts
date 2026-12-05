@@ -37,7 +37,7 @@ export interface DemoSession {
 }
 
 export interface ChatReply {
-  type: "clarify" | "awaiting_details" | "submitted" | "transferred" | "refund_status" | "no_action";
+  type: "clarify" | "awaiting_details" | "submitted" | "transferred" | "refund_status" | "refund_offer" | "no_action";
   text?: string;
   requestId?: string;
   missing?: string[];

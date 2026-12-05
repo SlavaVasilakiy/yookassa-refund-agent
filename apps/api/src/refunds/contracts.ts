@@ -25,6 +25,9 @@ export interface RefundContext {
   order: TrustedOrder | null;
   orderReference?: Evidence;
   customerMessages: readonly CustomerMessage[];
+  agentReplies?: readonly { afterMessageId: string; text: string }[];
+  refundOffer?: { orderId: string; reference: Evidence; hasRequest: boolean };
+  activeRefund?: Evidence;
 }
 
 export interface PaymentSnapshot {
@@ -76,6 +79,7 @@ export interface ManagerRefundRequest extends RefundDraft {
 
 export interface CollectedRefundFacts {
   orderId: string;
+  orderReference?: Evidence;
   payment?: PaymentSnapshot;
   lines: {
     lineId: string;
@@ -84,4 +88,5 @@ export interface CollectedRefundFacts {
     item: Evidence;
   }[];
   reason: Evidence | null;
+  refundAction?: Evidence;
 }

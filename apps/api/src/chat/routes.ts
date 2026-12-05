@@ -31,9 +31,11 @@ function publicTurn({ message, reply }: ChatTurn) {
 }
 
 function transferred(requestId: string, reason: string) {
-  const text = reason === "refund_history_unavailable"
-    ? "Не удалось проверить историю возвратов в ЮKassa. Обращение передано менеджеру."
-    : "Обращение и переписка переданы менеджеру.";
+  const messages: Record<string, string> = {
+    refund_history_unavailable: "Не удалось проверить историю возвратов в ЮKassa. Обращение передано менеджеру.",
+    reported_refund_request_not_found: "У нас не нашлась заявка по этому заказу. Передал переписку менеджеру, чтобы он проверил, что с вашей заявкой.",
+  };
+  const text = messages[reason] ?? "Обращение и переписка переданы менеджеру.";
   return { type: "transferred" as const, text, requestId };
 }
 
@@ -79,7 +81,7 @@ export function registerChatRoutes(app: FastifyInstance, { storeToken, conversat
       messages: readonly CustomerMessage[],
       knownOrder: KnownOrder | null,
       reason: string,
-      details?: { orderId?: string; facts?: CollectedRefundFacts; payment?: PaymentSnapshot },
+      details?: { orderId?: string; paymentId?: string; facts?: CollectedRefundFacts; payment?: PaymentSnapshot },
     ) {
       const lastTurn = current.turns.at(-1);
       const orderId = knownOrder?.order.id ?? details?.orderId ?? details?.facts?.orderId
@@ -91,7 +93,7 @@ export function registerChatRoutes(app: FastifyInstance, { storeToken, conversat
         status: "needs_review",
         reason,
         orderId,
-        paymentId: knownOrder?.order.paymentId ?? payment?.id ?? null,
+        paymentId: knownOrder?.order.paymentId ?? details?.paymentId ?? payment?.id ?? null,
         missing: lastTurn && "missing" in lastTurn.reply ? lastTurn.reply.missing : [],
         facts: details?.facts ?? lastFacts ?? null,
         payment,
@@ -128,13 +130,29 @@ export function registerChatRoutes(app: FastifyInstance, { storeToken, conversat
       if (current.version >= 40) return reply.code(409).send({ error: "conversation_limit" });
 
       const messages = [...current.turns.map(turn => turn.message), message];
-      const { result, knownOrder } = await intake.process(current.accountId, messages, current.knownOrder);
+      const agentReplies = current.turns.flatMap(({ message, reply }) => (
+        "text" in reply ? [{ afterMessageId: message.id, text: reply.text }] : []
+      ));
+      const lastTurn = current.turns.at(-1);
+      const offer = lastTurn?.reply.type === "refund_offer" ? lastTurn.collected : undefined;
+      const refundOffer = offer?.orderReference && {
+        orderId: offer.orderId, reference: offer.orderReference,
+        hasRequest: queue.hasForOrder(current.accountId, offer.orderId),
+      };
+      const activeRefund = lastTurn?.collected?.orderId === current.knownOrder?.order.id
+        ? lastTurn?.collected?.refundAction : undefined;
+      const { result, knownOrder } = await intake.process(current.accountId, messages, current.knownOrder, {
+        agentReplies, refundOffer, activeRefund,
+      });
       const collected = result.type === "refund_status"
-        ? { orderId: result.orderId, payment: result.payment, lines: [], reason: null }
+        ? { orderId: result.orderId, orderReference: result.orderReference ?? undefined, payment: result.payment, lines: [], reason: null }
         : result.type === "clarify" ? result.facts : undefined;
+      const checkingRequest = result.type === "refund_status" || result.type === "refund_request_status";
+      const hasRequest = checkingRequest && queue.hasForOrder(current.accountId, result.orderId);
+      const missingReportedRequest = result.type === "refund_request_status" && !hasRequest;
       const saved = conversations.append(
         current.id, current.version, message, knownOrder,
-        result.type === "refund_request" || result.type === "manual_review",
+        result.type === "refund_request" || result.type === "manual_review" || missingReportedRequest,
         (): ChatReply => {
           if (result.type === "refund_request") {
             const submitted = queue.enqueue({
@@ -154,11 +172,22 @@ export function registerChatRoutes(app: FastifyInstance, { storeToken, conversat
               ? { type: "awaiting_details", missing: result.missing }
               : { type: "clarify", missing: result.missing, text: result.question };
           }
+          if (result.type === "refund_request_status") {
+            if (missingReportedRequest) {
+              return forward(current, messages, knownOrder, "reported_refund_request_not_found", result);
+            }
+            return { type: "refund_status", text: `По заказу ${result.orderId} есть заявка на возврат. В нашей системе она на проверке у менеджера.` };
+          }
           if (result.type === "refund_status") {
-            return {
-              type: "refund_status",
-              text: describeRefundStatus(result.orderId, result.history.refunds),
-            };
+            const status = describeRefundStatus(result.orderId, result.history.refunds);
+            if (result.history.refunds.length) return { type: "refund_status", text: status };
+            if (hasRequest) {
+              return { type: "refund_status", text: `${status} В нашей системе есть заявка на проверке у менеджера.` };
+            }
+            if (result.orderReference) {
+              return { type: "refund_offer", text: `${status} В нашей системе заявки на возврат тоже нет. Хотите подать заявку?` };
+            }
+            return { type: "refund_status", text: status };
           }
           if (result.type === "manual_review") {
             const draft = "intake" in result && result.intake.type === "draft" ? result.intake.draft : undefined;

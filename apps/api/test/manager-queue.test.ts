@@ -41,6 +41,9 @@ test("a retry after reopening the database returns the first request and changed
       assert.equal(reopened.enqueue(submission, request).id, id);
       assert.throws(() => reopened.enqueue({ ...submission, sourceHash: "snapshot-b" }, request), SubmissionConflict);
       assert.equal(reopened.list(10, 0).length, 1);
+      assert.equal(reopened.hasForOrder(submission.accountId, request.orderId), true);
+      assert.equal(reopened.hasForOrder("different-account", request.orderId), false);
+      assert.equal(reopened.hasForOrder(submission.accountId, "different-order"), false);
       assert.deepEqual(reopened.get(id)?.customerMessages, request.customerMessages);
     } finally {
       reopened.close();

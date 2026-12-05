@@ -42,6 +42,7 @@ test("an unavailable refund history triggers review with the verified order and 
     async extract() {
       return {
         managerRequest: null,
+        applicationReply: null,
         intent: "refund_status",
         action: { messageId: message.id, quote: "Когда поступит возврат" },
         order: { messageId: message.id, quote: "order-1" }, reason: null, items: [],
