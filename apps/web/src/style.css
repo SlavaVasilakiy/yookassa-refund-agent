@@ -87,7 +87,7 @@ input:not([type="radio"]) {
 .ghost { align-self: flex-start; background: var(--soft); color: #3326a0; margin-top: .65rem; }
 .link { display: inline-block; text-decoration: none; }
 fieldset { border: 0; margin: .8rem 0; padding: 0; }
-.scenario, .entry {
+.scenario {
   display: flex;
   align-items: flex-start;
   gap: .55rem;
@@ -101,7 +101,7 @@ fieldset { border: 0; margin: .8rem 0; padding: 0; }
 }
 .scenario { cursor: pointer; margin-bottom: .55rem; }
 .scenario input { flex: 0 0 auto; margin: .25rem 0 0; accent-color: var(--tone); }
-.scenario small, .entry small { display: block; color: var(--muted); margin-top: .24rem; }
+.scenario small { display: block; color: var(--muted); margin-top: .24rem; }
 .selected { border-color: #8b80ed; background: #f5f3ff; }
 .run { width: 100%; }
 .chat { display: flex; flex-direction: column; min-height: 530px; }
@@ -138,18 +138,8 @@ fieldset { border: 0; margin: .8rem 0; padding: 0; }
 }
 .count { background: var(--soft); color: #392c9b; }
 .state { background: #fff2db; color: #6d4200; }
-.queue {
-  list-style: none;
-  margin: .85rem 0;
-  padding: 0;
-  display: grid;
-  gap: .4rem;
-  max-height: 235px;
-  overflow: auto;
-}
-.entry { justify-content: space-between; align-items: center; padding: .57rem .7rem; }
-.entry > span:nth-child(2) { white-space: nowrap; font-size: .91rem; font-weight: 650; }
 .card { display: grid; gap: .65rem; border-top: 1px solid var(--line); padding-top: .95rem; font-size: .91rem; }
+.manager > .card { margin-top: .7rem; }
 .order { color: var(--muted); font-weight: 650; }
 .lines { list-style: none; padding: 0; margin: 0; }
 .lines li, .total { display: flex; justify-content: space-between; gap: .6rem; padding: .45rem 0; border-bottom: 1px solid var(--line); }

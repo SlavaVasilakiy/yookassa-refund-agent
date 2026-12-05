@@ -44,17 +44,13 @@ export interface ChatReply {
   missing?: string[];
 }
 
-export interface QueueItem {
+type Line = { lineId: string; title: string; quantity: number | null };
+
+export interface ManagerDetail {
   id: string;
   type: "refund_request" | "manual_handoff";
   orderId: string | null;
   requestedKopecks?: number;
-  createdAt: string;
-}
-
-type Line = { lineId: string; title: string; quantity: number | null };
-
-export interface ManagerDetail extends QueueItem {
   lines?: Line[];
   facts?: { lines: Line[]; reason: { quote: string } | null } | null;
   evidence?: { reason: { quote: string } };
@@ -92,10 +88,6 @@ function chatPath(session: DemoSession) {
   return `/chat/conversations/${encodeURIComponent(session.id)}`;
 }
 
-function queuePath(type: QueueItem["type"]) {
-  return type === "refund_request" ? "refund-requests" : "handoffs";
-}
-
 export const demoApi = {
   manualCase: (token: string) => call<ManualCase>("/manager/demo/manual-case", token),
   async searchManualOrder(token: string, number: string) {
@@ -113,8 +105,8 @@ export const demoApi = {
   send: (session: DemoSession, id: string, text: string) =>
     call<{ reply: ChatReply }>(`${chatPath(session)}/messages`, session.token, { id, text }),
   handoff: (session: DemoSession) => call<ChatReply>(`${chatPath(session)}/handoff`, session.token, {}),
-  list: (token: string, type: QueueItem["type"]) =>
-    call<{ items: QueueItem[] }>(`/manager/${queuePath(type)}?limit=10`, token),
-  detail: (token: string, type: QueueItem["type"], id: string) =>
-    call<ManagerDetail>(`/manager/${queuePath(type)}/${encodeURIComponent(id)}`, token),
+  detail: (token: string, type: ManagerDetail["type"], id: string) => {
+    const path = type === "refund_request" ? "refund-requests" : "handoffs";
+    return call<ManagerDetail>(`/manager/${path}/${encodeURIComponent(id)}`, token);
+  },
 };

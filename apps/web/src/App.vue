@@ -5,8 +5,8 @@ import ManagerTiming from "./ManagerTiming.vue";
 import { formatRubles as money } from "./money";
 
 const {
-  credentials, connected, cases, selected, entries, detail, bubbles, draft, busy, error,
-  running, thread, active, preparedDemoId, connect, inspect, run, send, handoff, loadManualCase, manualDesk,
+  credentials, connected, cases, selected, detail, bubbles, draft, busy, error,
+  running, thread, active, assistedReady, connect, run, send, handoff, loadManualCase, manualDesk,
 } = useDemo();
 
 const shortId = (id: string) => `№${id.slice(0, 8)}`;
@@ -82,27 +82,11 @@ const fieldLabel: Record<string, string> = {
     </section>
 
     <section class="panel manager" aria-labelledby="manager-title">
-      <div class="panel-header">
-        <h2 id="manager-title">Очередь менеджера</h2>
-        <span class="count">{{ entries.length }}</span>
-      </div>
-      <p v-if="!entries.length" class="empty">Здесь появятся заявки и обращения.</p>
-      <ul v-else class="queue">
-        <li v-for="entry in entries" :key="entry.id">
-          <button type="button" class="entry" :class="{ selected: detail?.id === entry.id }"
-            @click="inspect(entry.type, entry.id)">
-            <span>
-              <strong>{{ entry.type === "refund_request" ? "Заявка на возврат" : "Нужен менеджер" }}</strong>
-              <small>{{ entry.orderId ?? "Заказ уточняется" }} · {{ shortId(entry.id) }}</small>
-            </span>
-            <span v-if="entry.requestedKopecks !== undefined">{{ money(entry.requestedKopecks) }}</span>
-          </button>
-        </li>
-      </ul>
-
-      <article v-if="detail" class="card">
+      <h2 id="manager-title">Результат сценария</h2>
+      <p v-if="!detail" class="empty">Карточка появится, если обращение передадут менеджеру.</p>
+      <article v-else class="card">
         <div class="panel-header">
-          <h3>{{ detail.type === "refund_request" ? "Заявка на возврат" : "Обращение" }}</h3>
+          <h3>{{ detail.type === "refund_request" ? "Заявка на возврат" : "Нужен менеджер" }}</h3>
           <span class="state">На проверке</span>
         </div>
         <p class="order">{{ shortId(detail.id) }}<template v-if="detail.orderId"> · {{ detail.orderId }}</template></p>
@@ -130,6 +114,6 @@ const fieldLabel: Record<string, string> = {
           href="https://yookassa.ru/my/payments" target="_blank" rel="noopener noreferrer">Перейти в ЮKassa ↗</a>
       </article>
     </section>
-    <ManagerTiming :load-case="loadManualCase" :desk="manualDesk" :assisted-ready="Boolean(preparedDemoId) && detail?.id === preparedDemoId" />
+    <ManagerTiming :load-case="loadManualCase" :desk="manualDesk" :assisted-ready="assistedReady" />
   </main>
 </template>

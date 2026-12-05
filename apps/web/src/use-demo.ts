@@ -1,6 +1,6 @@
 import { computed, nextTick, ref } from "vue";
 import { demoApi, localError } from "./demo-api";
-import type { ChatReply, DemoCase, DemoSession, ManagerDetail, QueueItem } from "./demo-api";
+import type { ChatReply, DemoCase, DemoSession, ManagerDetail } from "./demo-api";
 
 interface Bubble {
   id: string;
@@ -13,31 +13,20 @@ export function useDemo() {
   const connected = ref(false);
   const cases = ref<DemoCase[]>([]);
   const selected = ref("");
-  const entries = ref<QueueItem[]>([]);
   const detail = ref<ManagerDetail | null>(null);
-  const preparedDemoId = ref("");
   const bubbles = ref<Bubble[]>([]);
   const draft = ref("");
   const busy = ref(false);
   const error = ref("");
   const running = ref("");
+  const assistedReady = computed(() => running.value === "partial" && detail.value?.type === "refund_request");
   const thread = ref<HTMLElement | null>(null);
   const closed = ref(false);
   const active = computed(() => Boolean(session.value) && !closed.value);
   const session = ref<DemoSession | null>(null);
   let managerToken = "";
   const unsent = ref<{ id: string; text: string } | null>(null);
-  let detailVersion = 0;
   const pendingMessage = () => unsent.value?.text ?? "";
-
-  async function refreshQueue() {
-    const [refunds, handoffs] = await Promise.all([
-      demoApi.list(managerToken, "refund_request"),
-      demoApi.list(managerToken, "manual_handoff"),
-    ]);
-    entries.value = [...refunds.items, ...handoffs.items]
-      .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
-  }
 
   async function connect() {
     if (!credentials.value.trim() || busy.value) return;
@@ -46,7 +35,6 @@ export function useDemo() {
     try {
       managerToken = credentials.value.trim();
       const result = await demoApi.cases(managerToken);
-      await refreshQueue();
       cases.value = result.items;
       selected.value = result.items[0]?.id ?? "";
       connected.value = true;
@@ -56,16 +44,6 @@ export function useDemo() {
       error.value = localError(failure);
     } finally {
       busy.value = false;
-    }
-  }
-
-  async function inspect(type: QueueItem["type"], id: string) {
-    const version = ++detailVersion;
-    try {
-      const result = await demoApi.detail(managerToken, type, id);
-      if (version === detailVersion) detail.value = result;
-    } catch (failure) {
-      if (version === detailVersion) error.value = localError(failure);
     }
   }
 
@@ -81,9 +59,7 @@ export function useDemo() {
     const type = reply.type === "submitted" ? "refund_request" : reply.type === "transferred" ? "manual_handoff" : null;
     if (type && reply.requestId) {
       closed.value = true;
-      if (type === "refund_request" && running.value === "partial") preparedDemoId.value = reply.requestId;
-      await refreshQueue();
-      await inspect(type, reply.requestId);
+      detail.value = await demoApi.detail(managerToken, type, reply.requestId);
     }
   }
 
@@ -105,7 +81,6 @@ export function useDemo() {
     error.value = "";
     bubbles.value = [];
     detail.value = null;
-    detailVersion += 1;
     draft.value = "";
     closed.value = false;
     session.value = null;
@@ -155,8 +130,8 @@ export function useDemo() {
   }
 
   return {
-    credentials, connected, cases, selected, entries, detail, bubbles, draft, busy, error,
-    running, thread, active, preparedDemoId, connect, inspect, run, send, handoff,
+    credentials, connected, cases, selected, detail, bubbles, draft, busy, error,
+    running, thread, active, assistedReady, connect, run, send, handoff,
     loadManualCase: () => demoApi.manualCase(managerToken),
     manualDesk: {
       search: (number: string) => demoApi.searchManualOrder(managerToken, number),
