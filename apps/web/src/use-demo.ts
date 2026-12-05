@@ -158,5 +158,10 @@ export function useDemo() {
     credentials, connected, cases, selected, entries, detail, bubbles, draft, busy, error,
     running, thread, active, preparedDemoId, connect, inspect, run, send, handoff,
     loadManualCase: () => demoApi.manualCase(managerToken),
+    manualDesk: {
+      search: (number: string) => demoApi.searchManualOrder(managerToken, number),
+      open: (number: string) => demoApi.openManualOrder(managerToken, number),
+      payment: (number: string) => demoApi.readManualPayment(managerToken, number),
+    },
   };
 }

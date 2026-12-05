@@ -192,3 +192,19 @@ code { overflow-wrap: anywhere; font-size: .82rem; }
 @media (max-width: 680px) {
   .timing-grid { grid-template-columns: minmax(0, 1fr); }
 }
+.manual-desk { display: grid; gap: .75rem; padding: .8rem; border: 1px solid var(--line); border-radius: 12px; }
+.manual-desk h4 { margin: 0; }
+.desk-form { display: grid; gap: .45rem; }
+.desk-controls { display: flex; gap: .5rem; }
+.desk-controls input { min-width: 0; }
+.desk-controls button { white-space: nowrap; }
+.desk-result { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+.receipt-items { display: grid; grid-template-columns: minmax(0, 1fr); gap: .25rem; margin: .45rem 0; }
+.receipt-items legend { font-weight: 650; }
+.receipt-line { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: .45rem; padding: .38rem 0; border-bottom: 1px solid var(--line); }
+.receipt-line small { color: var(--muted); }
+.desk-amount label { flex: 1; min-width: 0; }
+@media (max-width: 450px) {
+  .receipt-line { grid-template-columns: auto 1fr; }
+  .receipt-line small { grid-column: 2; }
+}

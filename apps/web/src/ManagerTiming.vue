@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import type { ManualCase } from "./demo-api";
+import type { ManualCase, ManualDesk } from "./demo-api";
+import ManagerOrderDesk from "./ManagerOrderDesk.vue";
 
-const props = defineProps<{ loadCase: () => Promise<ManualCase>; assistedReady: boolean }>();
+const props = defineProps<{ loadCase: () => Promise<ManualCase>; desk: ManualDesk; assistedReady: boolean }>();
 type Lane = "manual" | "assisted";
 interface Run {
   startedAt: number | null;
@@ -17,6 +18,7 @@ const example = ref<ManualCase>();
 const waiting = ref(false);
 const error = ref("");
 const manualTurns = ref<string[]>([]);
+const manualAttempt = ref(0);
 const now = ref(0);
 let interval: ReturnType<typeof setInterval> | undefined;
 
@@ -51,6 +53,7 @@ async function begin(lane: Lane) {
     try {
       example.value = await props.loadCase();
       manualTurns.value = [example.value.initial];
+      manualAttempt.value += 1;
     } catch {
       error.value = "Ручной сценарий недоступен.";
       return;
@@ -111,16 +114,19 @@ function timestamp(run: Run) {
           <div class="timing-actions">
             <button v-if="runs[lane.id].state === 'running'" type="button" class="ghost" @click="change(lane.id, 'paused')">Пауза</button>
             <button v-else type="button" class="ghost" :disabled="running" @click="resume(lane.id)">Продолжить</button>
-            <button type="button" class="primary" @click="change(lane.id, 'finished')">Сверка завершена</button>
+            <button v-if="lane.id === 'assisted'" type="button" class="primary" @click="change(lane.id, 'finished')">Сверка завершена</button>
           </div>
           <button v-if="lane.id === 'assisted'" type="button" class="ghost" :disabled="runs.assisted.state !== 'running'" @click="runs.assisted.questions += 1">Добавил вопрос клиенту</button>
-          <a class="link ghost" href="https://yookassa.ru/my/payments" target="_blank" rel="noopener noreferrer">Открыть платежи ЮKassa ↗</a>
+          <a v-if="lane.id === 'assisted'" class="link ghost" href="https://yookassa.ru/my/payments" target="_blank" rel="noopener noreferrer">Открыть платежи ЮKassa ↗</a>
         </template>
         <div v-if="lane.id === 'manual' && manualTurns.length" class="timing-thread" aria-live="polite">
           <p v-for="(text, index) in manualTurns" :key="index"><strong>{{ index % 2 === 0 ? "Клиент" : "Менеджер" }}</strong> {{ text }}</p>
           <button v-if="runs.manual.state === 'running' && example?.steps[runs.manual.questions]"
             type="button" class="ghost" @click="answer">{{ example.steps[runs.manual.questions].question }}</button>
         </div>
+        <ManagerOrderDesk v-if="lane.id === 'manual' && example" :key="manualAttempt"
+          :api="desk" :expected="example.selection" :active="runs.manual.state === 'running'"
+          @verified="change('manual', 'finished')" />
       </section>
     </div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>

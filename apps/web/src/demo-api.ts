@@ -7,6 +7,27 @@ export interface DemoCase {
 export interface ManualCase {
   initial: string;
   steps: { question: string; answer: string }[];
+  selection: { orderNumber: string; itemName: string; quantity: number };
+}
+
+export interface ManualOrder {
+  number: string;
+  lines: { id: string; title: string; quantity: number; unitPriceKopecks: number }[];
+}
+
+export interface ManualPayment {
+  id: string;
+  status: string;
+  paid: boolean;
+  refundable: boolean;
+  amountKopecks: number;
+  refundedKopecks: number | null;
+}
+
+export interface ManualDesk {
+  search: (number: string) => Promise<{ number: string } | null>;
+  open: (number: string) => Promise<ManualOrder>;
+  payment: (number: string) => Promise<ManualPayment>;
 }
 
 export interface DemoSession {
@@ -77,6 +98,16 @@ function queuePath(type: QueueItem["type"]) {
 
 export const demoApi = {
   manualCase: (token: string) => call<ManualCase>("/manager/demo/manual-case", token),
+  async searchManualOrder(token: string, number: string) {
+    const result = await call<{ order: { number: string } | null }>(
+      `/manager/demo/manual/orders?number=${encodeURIComponent(number)}`, token,
+    );
+    return result.order;
+  },
+  openManualOrder: (token: string, number: string) =>
+    call<ManualOrder>(`/manager/demo/manual/orders/${encodeURIComponent(number)}`, token),
+  readManualPayment: (token: string, number: string) =>
+    call<ManualPayment>(`/manager/demo/manual/orders/${encodeURIComponent(number)}/payment`, token),
   cases: (token: string) => call<{ items: DemoCase[] }>("/manager/demo/cases", token),
   open: (token: string, caseId: string) => call<DemoSession>("/manager/demo/conversations", token, { caseId }),
   send: (session: DemoSession, id: string, text: string) =>

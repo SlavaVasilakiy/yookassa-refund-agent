@@ -2,14 +2,13 @@
 import { computed } from "vue";
 import { useDemo } from "./use-demo";
 import ManagerTiming from "./ManagerTiming.vue";
+import { formatRubles as money } from "./money";
 
 const {
   credentials, connected, cases, selected, entries, detail, bubbles, draft, busy, error,
-  running, thread, active, preparedDemoId, connect, inspect, run, send, handoff, loadManualCase,
+  running, thread, active, preparedDemoId, connect, inspect, run, send, handoff, loadManualCase, manualDesk,
 } = useDemo();
 
-const rubles = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB", maximumFractionDigits: 2 });
-const money = (kopecks: number) => rubles.format(kopecks / 100);
 const shortId = (id: string) => `№${id.slice(0, 8)}`;
 const lines = computed(() => detail.value?.lines ?? detail.value?.facts?.lines ?? []);
 const reason = computed(() => detail.value?.evidence?.reason.quote ?? detail.value?.facts?.reason?.quote);
@@ -131,6 +130,6 @@ const fieldLabel: Record<string, string> = {
           href="https://yookassa.ru/my/payments" target="_blank" rel="noopener noreferrer">Перейти в ЮKassa ↗</a>
       </article>
     </section>
-    <ManagerTiming :load-case="loadManualCase" :assisted-ready="Boolean(preparedDemoId) && detail?.id === preparedDemoId" />
+    <ManagerTiming :load-case="loadManualCase" :desk="manualDesk" :assisted-ready="Boolean(preparedDemoId) && detail?.id === preparedDemoId" />
   </main>
 </template>

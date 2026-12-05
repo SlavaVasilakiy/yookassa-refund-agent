@@ -50,7 +50,7 @@ export function registerDemoRoutes(manager: FastifyInstance, config: DemoSetting
 
   manager.get("/demo/manual-case", async () => ({
     initial: cases[0].messages[0],
-    selection: { itemName: config.itemName, quantity: 1 },
+    selection: { orderNumber: config.orderNumber, itemName: config.itemName, quantity: 1 },
     steps: [
       { question: "Подскажите номер заказа.", answer: order },
       { question: "Какой товар хотите вернуть и почему?", answer: `${item} На товаре пятно.` },
