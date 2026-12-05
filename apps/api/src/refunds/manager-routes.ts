@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { registerDemoRoutes, type DemoSettings } from "../demo/routes.ts";
 import type { RefundHandoffs } from "./handoffs.ts";
 import type { RefundQueue } from "./queue.ts";
 
@@ -8,6 +9,7 @@ export interface ManagerRoutes {
   token: string;
   queue: RefundQueue;
   handoffs?: RefundHandoffs;
+  demo?: DemoSettings;
 }
 
 const filters = z.strictObject({
@@ -17,7 +19,7 @@ const filters = z.strictObject({
 const requestId = z.strictObject({ id: z.uuid() });
 const hash = (value: string) => createHash("sha256").update(value).digest();
 
-export function registerManagerRoutes(app: FastifyInstance, { queue, token, handoffs }: ManagerRoutes) {
+export function registerManagerRoutes(app: FastifyInstance, { queue, token, handoffs, demo }: ManagerRoutes) {
   const expectedAuthorization = hash(`Bearer ${token}`);
 
   app.register(async (manager) => {
@@ -29,6 +31,8 @@ export function registerManagerRoutes(app: FastifyInstance, { queue, token, hand
           .code(401).send({ error: "manager_access_required" });
       }
     });
+
+    if (demo) registerDemoRoutes(manager, demo);
 
     const queues: { path: string; store: RefundQueue | RefundHandoffs }[] = [{ path: "/refund-requests", store: queue }];
     if (handoffs) queues.push({ path: "/handoffs", store: handoffs });

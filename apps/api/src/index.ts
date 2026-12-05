@@ -23,8 +23,19 @@ const intake = storeToken ? liveIntake(credentials.parse({
   mcpToken: process.env.YOOKASSA_MCP_TOKEN?.trim(),
 })) : undefined;
 
+const demoConfig = z.object({
+  accountId: z.string().trim().min(1), orderNumber: z.string().trim().min(1), itemName: z.string().trim().min(1),
+}).safeParse({
+  accountId: process.env.DEMO_ACCOUNT_ID,
+  orderNumber: process.env.DEMO_ORDER_NUMBER,
+  itemName: process.env.DEMO_ITEM_NAME,
+});
+const demo = storeToken && conversations && demoConfig.success
+  ? { ...demoConfig.data, conversations }
+  : undefined;
+
 const app = createApp(
-  managerToken && queue ? { token: managerToken, queue, handoffs } : undefined,
+  managerToken && queue ? { token: managerToken, queue, handoffs, demo } : undefined,
   storeToken && conversations && queue && intake && handoffs ? {
     storeToken, conversations, intake, queue, handoffs,
   } : undefined,
