@@ -1,19 +1,14 @@
-import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { fileURLToPath } from "node:url";
 import { hasId } from "../harness/order-id.ts";
+import { openLocalDatabase } from "../storage/sqlite.ts";
 
 export interface OrderLink {
   id: string;
   paymentId: string;
 }
 
-export function openOrderRegistry(path = fileURLToPath(new URL("../../../../.local/orders.sqlite", import.meta.url))) {
-  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  const db = new DatabaseSync(path);
+export function openOrderRegistry(path?: string) {
+  const db = openLocalDatabase("orders.sqlite", path);
   db.exec(`
-    PRAGMA busy_timeout = 5000;
     CREATE TABLE IF NOT EXISTS order_links (
       order_key TEXT PRIMARY KEY,
       order_id TEXT NOT NULL,
