@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import type { ManualCase, ManualDesk } from "./demo-api";
+import type { ManagerDetail, ManualCase, ManualDesk } from "./demo-api";
 import ManagerOrderDesk from "./ManagerOrderDesk.vue";
+import ManagerRequestCard from "./ManagerRequestCard.vue";
 
-const props = defineProps<{ loadCase: () => Promise<ManualCase>; desk: ManualDesk; assistedReady: boolean }>();
+const props = defineProps<{ loadCase: () => Promise<ManualCase>; desk: ManualDesk; assistedRequest: ManagerDetail | null }>();
 type Lane = "manual" | "assisted";
 interface Run {
   startedAt: number | null;
@@ -19,6 +20,9 @@ const waiting = ref(false);
 const error = ref("");
 const manualTurns = ref<string[]>([]);
 const manualAttempt = ref(0);
+const timedRequest = ref<ManagerDetail | null>(null);
+const questionDraft = ref("");
+const assistedQuestions = ref<string[]>([]);
 const now = ref(0);
 let interval: ReturnType<typeof setInterval> | undefined;
 
@@ -32,7 +36,7 @@ const result = computed(() => {
   if (manual.state !== "finished" || assisted.state !== "finished") return null;
   return {
     seconds: Math.round((manual.elapsedMs - assisted.elapsedMs) / 1000),
-    questions: manual.questions - assisted.questions,
+    questions: manual.questions - assistedQuestions.value.length,
   };
 });
 
@@ -48,7 +52,12 @@ function start(lane: Lane) {
 async function begin(lane: Lane) {
   if (waiting.value || running.value) return;
   error.value = "";
-  if (lane === "manual") {
+  if (lane === "assisted") {
+    if (!props.assistedRequest) return;
+    timedRequest.value = props.assistedRequest;
+    questionDraft.value = "";
+    assistedQuestions.value = [];
+  } else {
     waiting.value = true;
     try {
       example.value = await props.loadCase();
@@ -86,6 +95,13 @@ function answer() {
   run.questions += 1;
 }
 
+function recordQuestion() {
+  const text = questionDraft.value.trim();
+  if (runs.value.assisted.state !== "running" || !text) return;
+  assistedQuestions.value.push(text);
+  questionDraft.value = "";
+}
+
 function timestamp(run: Run) {
   const total = Math.floor((run.elapsedMs + (run.startedAt === null ? 0 : Math.max(0, now.value - run.startedAt))) / 1000);
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
@@ -102,13 +118,13 @@ function timestamp(run: Run) {
           <h3>{{ lane.title }}</h3>
           <strong class="stopwatch">{{ timestamp(runs[lane.id]) }}</strong>
         </div>
-        <p v-if="runs[lane.id].state !== 'idle'">Вопросов менеджера клиенту — {{ runs[lane.id].questions }}</p>
+        <p v-if="runs[lane.id].state !== 'idle'">Вопросов менеджера клиенту — {{ lane.id === "manual" ? runs.manual.questions : assistedQuestions.length }}</p>
         <button v-if="runs[lane.id].state === 'idle' || runs[lane.id].state === 'finished'" type="button" class="primary"
-          :disabled="waiting || running || (lane.id === 'assisted' && !assistedReady)" @click="begin(lane.id)">
+          :disabled="waiting || running || (lane.id === 'assisted' && !assistedRequest)" @click="begin(lane.id)">
           {{ runs[lane.id].state === 'finished' ? "Начать заново" : "Начать замер" }}
         </button>
-        <p v-if="lane.id === 'assisted' && runs.assisted.state === 'idle' && !assistedReady" class="empty">
-          Запустите «Частичный возврат» и откройте подготовленную заявку.
+        <p v-if="lane.id === 'assisted' && runs.assisted.state === 'idle' && !assistedRequest" class="empty">
+          Запустите «Частичный возврат», чтобы получить заявку для замера.
         </p>
         <template v-if="runs[lane.id].state === 'running' || runs[lane.id].state === 'paused'">
           <div class="timing-actions">
@@ -116,8 +132,22 @@ function timestamp(run: Run) {
             <button v-else type="button" class="ghost" :disabled="running" @click="resume(lane.id)">Продолжить</button>
             <button v-if="lane.id === 'assisted'" type="button" class="primary" @click="change(lane.id, 'finished')">Сверка завершена</button>
           </div>
-          <button v-if="lane.id === 'assisted'" type="button" class="ghost" :disabled="runs.assisted.state !== 'running'" @click="runs.assisted.questions += 1">Добавил вопрос клиенту</button>
-          <a v-if="lane.id === 'assisted'" class="link ghost" href="https://yookassa.ru/my/payments" target="_blank" rel="noopener noreferrer">Открыть платежи ЮKassa ↗</a>
+        </template>
+        <template v-if="lane.id === 'assisted' && timedRequest">
+          <ManagerRequestCard :key="timedRequest.id" :detail="timedRequest" heading-tag="h4" class="timing-request" />
+          <details v-if="runs.assisted.state !== 'finished'" class="timing-questions">
+            <summary>Нужно уточнение у клиента?</summary>
+            <form class="desk-form" @submit.prevent="recordQuestion">
+              <label for="assisted-question">Какой вопрос задал бы менеджер?</label>
+              <div class="desk-controls">
+                <input id="assisted-question" v-model="questionDraft" maxlength="500" :disabled="runs.assisted.state !== 'running'">
+                <button type="submit" class="primary" :disabled="runs.assisted.state !== 'running' || !questionDraft.trim()">Записать вопрос</button>
+              </div>
+            </form>
+          </details>
+          <ul v-if="assistedQuestions.length" class="timing-question-list" aria-label="Вопросы менеджера">
+            <li v-for="(question, index) in assistedQuestions" :key="index">{{ question }}</li>
+          </ul>
         </template>
         <div v-if="lane.id === 'manual' && manualTurns.length" class="timing-thread" aria-live="polite">
           <p v-for="(text, index) in manualTurns" :key="index"><strong>{{ index % 2 === 0 ? "Клиент" : "Менеджер" }}</strong> {{ text }}</p>

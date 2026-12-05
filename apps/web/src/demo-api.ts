@@ -57,7 +57,7 @@ export interface ManagerDetail {
   customerMessages: { id: string; text: string }[];
   payment?: { id: string; status: string; amountKopecks: number };
   paymentId?: string;
-  history?: { status: string };
+  history?: { status: "available"; refunds: { status: string; amountKopecks: number }[] } | { status: "unavailable" };
   missing?: string[];
 }
 

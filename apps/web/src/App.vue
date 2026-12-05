@@ -1,24 +1,17 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import ManagerRequestCard from "./ManagerRequestCard.vue";
 import { useDemo } from "./use-demo";
 import ManagerTiming from "./ManagerTiming.vue";
-import { formatRubles as money } from "./money";
 
 const {
   credentials, connected, cases, selected, detail, bubbles, draft, busy, error,
   running, thread, active, assistedReady, connect, run, send, handoff, loadManualCase, manualDesk,
 } = useDemo();
 
-const shortId = (id: string) => `№${id.slice(0, 8)}`;
-const lines = computed(() => detail.value?.lines ?? detail.value?.facts?.lines ?? []);
-const reason = computed(() => detail.value?.evidence?.reason.quote ?? detail.value?.facts?.reason?.quote);
 const questions = computed(() => bubbles.value.reduce((count, bubble) => (
   bubble.role === "assistant" ? count + (bubble.text.match(/\?/g)?.length ?? 0) : count
 ), 0));
-
-const fieldLabel: Record<string, string> = {
-  order: "номер заказа", product: "товар", quantity: "количество", reason: "причина возврата", intent: "действие",
-};
 </script>
 
 <template>
@@ -84,39 +77,8 @@ const fieldLabel: Record<string, string> = {
     <section class="panel manager" aria-labelledby="manager-title">
       <h2 id="manager-title">Результат сценария</h2>
       <p v-if="!detail" class="empty">Карточка появится, если обращение передадут менеджеру.</p>
-      <article v-else class="card">
-        <div class="panel-header">
-          <h3>{{ detail.type === "refund_request" ? "Заявка на возврат" : "Нужен менеджер" }}</h3>
-          <span class="state">На проверке</span>
-        </div>
-        <p class="order">{{ shortId(detail.id) }}<template v-if="detail.orderId"> · {{ detail.orderId }}</template></p>
-        <p v-if="detail.reason === 'customer_requested_handoff'">Клиент попросил подключить менеджера.</p>
-        <p v-else-if="detail.reason === 'refund_history_unavailable'">Нужно проверить историю возвратов в ЮKassa.</p>
-        <p v-else-if="detail.reason === 'reported_refund_request_not_found'">Клиент говорит, что уже подавал заявку. В системе её нет.</p>
-        <ul v-if="lines.length" class="lines">
-          <li v-for="line in lines" :key="line.lineId">
-            <span>{{ line.title }}</span><span>{{ line.quantity === null ? "Количество уточняется" : line.quantity + ' шт.' }}</span>
-          </li>
-        </ul>
-        <p v-if="reason"><strong>Причина</strong> {{ reason }}</p>
-        <p v-if="detail.missing?.length"><strong>Нужно уточнить</strong> {{ detail.missing.map(field => fieldLabel[field] ?? field).join(", ") }}</p>
-        <div v-if="detail.payment" class="payment">
-          <strong>ЮKassa MCP</strong>
-          <p>{{ detail.payment.status === "succeeded" ? "Оплата подтверждена" : "Оплата требует проверки" }} · {{ money(detail.payment.amountKopecks) }}</p>
-          <p v-if="detail.history?.status === 'unavailable'">История возвратов требует сверки в кабинете.</p>
-        </div>
-        <div v-if="detail.requestedKopecks !== undefined" class="total">
-          <span>Сумма заявки</span><strong>{{ money(detail.requestedKopecks) }}</strong>
-        </div>
-        <details v-if="detail.customerMessages.length">
-          <summary>Переписка клиента</summary>
-          <p v-for="message in detail.customerMessages" :key="message.id">{{ message.text }}</p>
-        </details>
-        <p v-if="detail.payment || detail.paymentId"><strong>ID платежа</strong> <code>{{ detail.payment?.id ?? detail.paymentId }}</code></p>
-        <a v-if="detail.payment || detail.paymentId" class="primary link"
-          href="https://yookassa.ru/my/payments" target="_blank" rel="noopener noreferrer">Перейти в ЮKassa ↗</a>
-      </article>
+      <ManagerRequestCard v-else :detail="detail" />
     </section>
-    <ManagerTiming :load-case="loadManualCase" :desk="manualDesk" :assisted-ready="assistedReady" />
+    <ManagerTiming :load-case="loadManualCase" :desk="manualDesk" :assisted-request="assistedReady ? detail : null" />
   </main>
 </template>

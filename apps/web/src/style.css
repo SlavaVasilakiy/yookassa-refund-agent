@@ -173,7 +173,11 @@ code { overflow-wrap: anywhere; font-size: .82rem; }
 }
 .timing { grid-column: 1 / -1; }
 .timing-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-.timing-grid .card { align-content: start; padding-top: .85rem; }
+.timing-grid > .card { align-content: start; padding-top: .85rem; }
+.timing-request { padding: .8rem; border: 1px solid var(--line); border-radius: 12px; }
+.timing-request h4 { margin: 0; }
+.timing-questions form { margin-top: .6rem; }
+.timing-question-list { margin: 0; padding-inline-start: 1.3rem; overflow-wrap: anywhere; }
 .stopwatch { font-variant-numeric: tabular-nums; font-size: 1.32rem; }
 .timing-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
 .timing-actions .ghost { margin: 0; }
