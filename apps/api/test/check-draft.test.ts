@@ -37,10 +37,13 @@ test("combines separate verified quotations across turns and prices from the ord
   assert.deepEqual(result.draft.lines[0].quantitySource, source("u2", "Одну"));
 });
 
-test("rejects a quote that the customer did not write", () => {
-  assert.deepEqual(checkDraft({ ...extraction, reason: source("u2", "брак") }, context), {
+test("requires exact evidence for the action and reconfirms an invented reason", () => {
+  assert.deepEqual(checkDraft({ ...extraction, action: source("u1", "запрос на возврат") }, context), {
     type: "manual_review", reason: "unverified_quote",
   });
+  const result = checkDraft({ ...extraction, reason: source("u2", "брак") }, context);
+  assert.equal(result.type, "clarify");
+  assert.deepEqual(result.missing, ["reason"]);
 });
 
 test("clarifies quantity when the cited count disagrees with the selected count", () => {
@@ -67,4 +70,22 @@ test("collects missing product and reason in one turn", () => {
 test("routes a status question away from preparation of a new refund", () => {
   const result = checkDraft({ ...extraction, intent: "refund_status" }, context);
   assert.equal(result.type, "refund_status");
+});
+
+test("uses the requested portion of a group and rejects an unsupported product quote", () => {
+  const result = checkDraft({
+    ...extraction,
+    items: [{ ...extraction.items[0], quantitySource: source("u2", "Одну из двух") }],
+  }, {
+    ...context,
+    customerMessages: [context.customerMessages[0], { id: "u2", text: "Одну из двух. Помята обложка." }],
+  });
+  assert.equal(result.type, "draft");
+  assert.equal(result.draft.lines[0].quantity, 1);
+
+  const noItem = checkDraft({
+    ...extraction, items: [{ ...extraction.items[0], item: source("u1", "Каталожное название") }],
+  }, context);
+  assert.equal(noItem.type, "clarify");
+  assert.deepEqual(noItem.missing, ["product"]);
 });

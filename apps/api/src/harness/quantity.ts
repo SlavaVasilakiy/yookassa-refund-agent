@@ -1,4 +1,4 @@
-export function quantity(text: string): number | null | "ambiguous" {
+function quantity(text: string): number | null | "ambiguous" {
   const ones: Record<string, number> = {
     нулю: 0,
     нуля: 0,
@@ -135,4 +135,14 @@ export function quantity(text: string): number | null | "ambiguous" {
     : unique.length === 1
       ? unique[0]
       : "ambiguous";
+}
+
+export function refundQuantity(quote: string): number | null {
+  const [selected, total, ...extra] = quote.split(/\s+из\s+/iu);
+  const count = quantity(selected);
+  if (typeof count !== "number" || extra.length) return null;
+  if (total === undefined) return count;
+
+  const groupSize = quantity(total);
+  return typeof groupSize === "number" && count <= groupSize ? count : null;
 }

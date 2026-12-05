@@ -1,7 +1,7 @@
 import { refundExtraction } from "../agent/contract.ts";
 import type { Evidence, RefundContext, RefundDraft } from "../refunds/contracts.ts";
 import { hasId } from "./order-id.ts";
-import { quantity as readQuantity } from "./quantity.ts";
+import { refundQuantity as readQuantity } from "./quantity.ts";
 
 const prompts = {
   intent: "Уточните, пожалуйста, что нужно сделать с покупкой?",
@@ -34,8 +34,7 @@ export function checkDraft(raw: unknown, context: RefundContext) {
     return Boolean(evidence?.quote.trim() && messages.get(evidence.messageId)?.includes(evidence.quote));
   }
 
-  const supportingQuotes = [orderEvidence, reason, ...items.flatMap(({ item, quantitySource }) => [item, quantitySource])];
-  if (!verified(action) || supportingQuotes.some(evidence => evidence && !verified(evidence))) {
+  if (!verified(action) || (orderEvidence && !verified(orderEvidence))) {
     return manualReview("unverified_quote");
   }
   if (intent === "exchange") return manualReview("exchange_request");
@@ -64,8 +63,11 @@ export function checkDraft(raw: unknown, context: RefundContext) {
 
     const { quantitySource } = selection;
     const quantity = selection.quantity ?? (line.quantity === 1 && !quantitySource ? 1 : null);
-    if (quantity === null ||
-        (quantitySource ? readQuantity(quantitySource.quote) !== quantity : quantity !== 1 || line.quantity !== 1)) {
+    const quotedQuantity = verified(quantitySource) ? readQuantity(quantitySource.quote) : null;
+    const confirmed = quantitySource
+      ? quotedQuantity === quantity
+      : quantity === 1 && line.quantity === 1;
+    if (quantity === null || !confirmed) {
       unresolved.add("quantity");
       continue;
     }
