@@ -90,6 +90,7 @@ const fieldLabel: Record<string, string> = {
           <span class="state">На проверке</span>
         </div>
         <p class="order">{{ shortId(detail.id) }}<template v-if="detail.orderId"> · {{ detail.orderId }}</template></p>
+        <p v-if="detail.reason === 'customer_requested_handoff'">Клиент попросил подключить менеджера.</p>
         <ul v-if="lines.length" class="lines">
           <li v-for="line in lines" :key="line.lineId">
             <span>{{ line.title }}</span><span>{{ line.quantity === null ? "Количество уточняется" : line.quantity + ' шт.' }}</span>

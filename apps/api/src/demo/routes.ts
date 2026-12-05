@@ -26,21 +26,18 @@ export function registerDemoRoutes(manager: FastifyInstance, config: DemoSetting
       title: "Частичный возврат",
       description: "Клиент уточняет заказ, товар и причину. Агент готовит заявку менеджеру.",
       messages: ["Здравствуйте, хочу вернуть покупку.", order, `${item} На товаре пятно.`],
-      handoff: false,
     },
     {
       id: "handoff",
       title: "Нужен менеджер",
-      description: "Причины пока нет. Менеджер получает проверенные данные и переписку.",
+      description: "Агент уточняет причину возврата. Ответьте за клиента или нажмите «Позвать менеджера».",
       messages: [`${order} ${item}`],
-      handoff: true,
     },
     {
       id: "status",
       title: "Где мой возврат",
       description: "Агент проверяет доступную информацию о возврате через ЮKassa.",
       messages: [`Подскажите, когда поступит возврат по заказу ${config.orderNumber}?`],
-      handoff: false,
     },
   ];
 
@@ -97,6 +94,6 @@ export function registerDemoRoutes(manager: FastifyInstance, config: DemoSetting
     const scenario = input.success && cases.find(({ id }) => id === input.data.caseId);
     if (!scenario) return reply.code(400).send({ error: "invalid_demo_case" });
     const chat = config.conversations.create(config.accountId);
-    return reply.code(201).send({ ...chat, messages: scenario.messages, handoff: scenario.handoff });
+    return reply.code(201).send({ ...chat, messages: scenario.messages });
   });
 }

@@ -34,7 +34,6 @@ export interface DemoSession {
   id: string;
   token: string;
   messages: string[];
-  handoff: boolean;
 }
 
 export interface ChatReply {
@@ -51,6 +50,7 @@ export interface ManagerDetail {
   type: "refund_request" | "manual_handoff";
   orderId: string | null;
   requestedKopecks?: number;
+  reason?: string;
   lines?: Line[];
   facts?: { lines: Line[]; reason: { quote: string } | null } | null;
   evidence?: { reason: { quote: string } };

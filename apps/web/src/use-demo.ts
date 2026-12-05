@@ -92,7 +92,6 @@ export function useDemo() {
         await sendTurn(message);
         if (closed.value) break;
       }
-      if (started.handoff && !closed.value) await receive(await demoApi.handoff(started));
     } catch (failure) {
       error.value = localError(failure);
       draft.value = pendingMessage();
