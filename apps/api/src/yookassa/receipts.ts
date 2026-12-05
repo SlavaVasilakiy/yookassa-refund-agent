@@ -33,6 +33,7 @@ const paymentLink = z.object({
 const paymentDetails = paymentLink.extend({
   status: z.enum(["pending", "waiting_for_capture", "succeeded", "canceled"]),
   paid: z.boolean(),
+  test: z.boolean(),
   refundable: z.boolean(),
   amount: rubles,
   refunded_amount: rubles.optional(),
@@ -108,6 +109,7 @@ export function createReceiptReader(shopId: string, secret: string) {
       id: payment.id,
       status: payment.status,
       paid: payment.paid,
+      test: payment.test,
       refundable: payment.refundable,
       amountKopecks: payment.amount.value,
       refundedKopecks: payment.refunded_amount?.value ?? null,

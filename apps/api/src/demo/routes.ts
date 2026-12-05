@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Conversations } from "../chat/conversations.ts";
 import type { OrderLink } from "../orders/registry.ts";
 import { configuredReceiptReader } from "../yookassa/rest-config.ts";
+import { caseSummaries, demoCases } from "./cases.ts";
 
 export interface DemoSettings {
   accountId: string;
@@ -18,42 +19,19 @@ const orderNumber = z.strictObject({
 });
 
 export function registerDemoRoutes(manager: FastifyInstance, config: DemoSettings) {
-  const order = `Заказ ${config.orderNumber}.`;
-  const item = `Хочу вернуть одну единицу товара «${config.itemName}».`;
-  const cases = [
-    {
-      id: "partial",
-      title: "Частичный возврат",
-      description: "Клиент уточняет заказ, товар и причину. Агент готовит заявку менеджеру.",
-      messages: ["Здравствуйте, хочу вернуть покупку.", order, `${item} На товаре пятно.`],
-      handoff: false,
-    },
-    {
-      id: "handoff",
-      title: "Нужен менеджер",
-      description: "Причины пока нет. Менеджер получает проверенные данные и переписку.",
-      messages: [`${order} ${item}`],
-      handoff: true,
-    },
-    {
-      id: "status",
-      title: "Где мой возврат",
-      description: "Агент проверяет доступную информацию о возврате через ЮKassa.",
-      messages: [`Подскажите, когда поступит возврат по заказу ${config.orderNumber}?`],
-      handoff: false,
-    },
-  ];
+  const cases = demoCases(config.orderNumber, config.itemName);
+  const [initial, order, item] = cases[0].messages;
 
   manager.get("/demo/cases", async () => ({
-    items: cases.map(({ id, title, description }) => ({ id, title, description })),
+    items: caseSummaries(cases),
   }));
 
   manager.get("/demo/manual-case", async () => ({
-    initial: cases[0].messages[0],
+    initial,
     selection: { orderNumber: config.orderNumber, itemName: config.itemName, quantity: 1 },
     steps: [
       { question: "Подскажите номер заказа.", answer: order },
-      { question: "Какой товар хотите вернуть и почему?", answer: `${item} На товаре пятно.` },
+      { question: "Какой товар хотите вернуть и почему?", answer: item },
     ],
   }));
 

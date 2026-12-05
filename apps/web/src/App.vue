@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { useDemo } from "./use-demo";
 import ManagerTiming from "./ManagerTiming.vue";
 import { formatRubles as money } from "./money";
 
 const {
-  credentials, connected, cases, selected, entries, detail, bubbles, draft, busy, error,
+  credentials, connected, manager, mode, resultNote, cases, selected, entries, detail, bubbles, draft, busy, error,
   running, thread, active, preparedDemoId, connect, inspect, run, send, handoff, loadManualCase, manualDesk,
 } = useDemo();
+const managerLogin = ref(false);
 
 const shortId = (id: string) => `№${id.slice(0, 8)}`;
 const lines = computed(() => detail.value?.lines ?? detail.value?.facts?.lines ?? []);
@@ -28,14 +29,20 @@ const fieldLabel: Record<string, string> = {
       <h1>Возвраты</h1>
       <p>Агент и платёжная сверка через ЮKassa MCP</p>
     </div>
+    <button v-if="mode === 'visitor'" type="button" class="sign-in-toggle"
+      :aria-expanded="managerLogin" @click="managerLogin = !managerLogin">Вход менеджера</button>
   </header>
 
-  <main v-if="!connected" class="sign-in">
+  <main v-if="mode === 'loading'" class="sign-in">
+    <p class="panel" role="status">Открываем демо…</p>
+  </main>
+  <main v-else-if="!connected || (managerLogin && !manager)" class="sign-in">
     <form class="panel" @submit.prevent="connect">
-      <h2>Открыть демо</h2>
+      <h2>Вход менеджера</h2>
       <label for="manager-token">Токен менеджера</label>
       <input id="manager-token" v-model="credentials" type="password" autocomplete="off" required>
       <button type="submit" class="primary" :disabled="busy">Подключиться</button>
+      <button v-if="mode === 'visitor'" type="button" class="ghost" :disabled="busy" @click="managerLogin = false">Вернуться к демо</button>
       <p v-if="error" role="alert" class="error">{{ error }}</p>
     </form>
   </main>
@@ -83,11 +90,12 @@ const fieldLabel: Record<string, string> = {
 
     <section class="panel manager" aria-labelledby="manager-title">
       <div class="panel-header">
-        <h2 id="manager-title">Очередь менеджера</h2>
-        <span class="count">{{ entries.length }}</span>
+        <h2 id="manager-title">{{ manager ? "Очередь менеджера" : "Результат кейса" }}</h2>
+        <span v-if="manager" class="count">{{ entries.length }}</span>
       </div>
-      <p v-if="!entries.length" class="empty">Здесь появятся заявки и обращения.</p>
-      <ul v-else class="queue">
+      <p v-if="manager && !entries.length" class="empty">Здесь появятся заявки и обращения.</p>
+      <p v-if="!manager && !detail" class="empty">{{ resultNote || "Здесь появится результат выбранного сценария." }}</p>
+      <ul v-if="manager && entries.length" class="queue">
         <li v-for="entry in entries" :key="entry.id">
           <button type="button" class="entry" :class="{ selected: detail?.id === entry.id }"
             @click="inspect(entry.type, entry.id)">
@@ -125,11 +133,11 @@ const fieldLabel: Record<string, string> = {
           <summary>Переписка клиента</summary>
           <p v-for="message in detail.customerMessages" :key="message.id">{{ message.text }}</p>
         </details>
-        <p v-if="detail.payment || detail.paymentId"><strong>ID платежа</strong> <code>{{ detail.payment?.id ?? detail.paymentId }}</code></p>
-        <a v-if="detail.payment || detail.paymentId" class="primary link"
+        <p v-if="manager && (detail.payment || detail.paymentId)"><strong>ID платежа</strong> <code>{{ detail.payment?.id ?? detail.paymentId }}</code></p>
+        <a v-if="manager && (detail.payment || detail.paymentId)" class="primary link"
           href="https://yookassa.ru/my/payments" target="_blank" rel="noopener noreferrer">Перейти в ЮKassa ↗</a>
       </article>
     </section>
-    <ManagerTiming :load-case="loadManualCase" :desk="manualDesk" :assisted-ready="Boolean(preparedDemoId) && detail?.id === preparedDemoId" />
+    <ManagerTiming v-if="manager" :load-case="loadManualCase" :desk="manualDesk" :assisted-ready="Boolean(preparedDemoId) && detail?.id === preparedDemoId" />
   </main>
 </template>

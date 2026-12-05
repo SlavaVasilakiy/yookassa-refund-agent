@@ -19,7 +19,10 @@ export function liveIntake({ agent, mcpToken }: IntakeOptions) {
   const registry = openOrderRegistry();
 
   return {
-    async process(accountId: string, customerMessages: readonly CustomerMessage[], knownOrder: KnownOrder | null) {
+    async process(
+      accountId: string, customerMessages: readonly CustomerMessage[], knownOrder: KnownOrder | null,
+      allowedOrder?: string,
+    ) {
       let current = knownOrder;
       const result = await prepareRefund(
         { order: current?.order ?? null, orderReference: current?.reference, customerMessages },
@@ -28,7 +31,7 @@ export function liveIntake({ agent, mcpToken }: IntakeOptions) {
         async (reference, withItems) => {
           current = null;
           const link = registry.resolve(accountId, reference.quote);
-          if (!link) return null;
+          if (!link || (allowedOrder && link.id.toUpperCase() !== allowedOrder.toUpperCase())) return null;
 
           const lines = withItems ? await configuredReceiptReader().readLines(link.paymentId) : [];
           const order = { ...link, lines };
