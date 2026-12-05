@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+import { createApp } from "../src/app.ts";
+import { createConversations } from "../src/chat/conversations.ts";
+import { createRefundQueue } from "../src/refunds/queue.ts";
+import { openLocalDatabase } from "../src/storage/sqlite.ts";
+
+test("conversation access is scoped and a retried message returns the stored reply", async () => {
+  const db = openLocalDatabase("unused", ":memory:");
+  const conversations = createConversations(db);
+  const queue = createRefundQueue(db);
+  const storeToken = "store-api-token-for-isolation";
+  const managerToken = "manager-api-token-for-isolation";
+  let calls = 0;
+  const app = createApp({ token: managerToken, queue }, {
+    storeToken, conversations, queue,
+    intake: {
+      async process(accountId, messages) {
+        assert.equal(accountId, "verified-account");
+        calls += 1;
+        assert.equal(messages.length, calls);
+        return {
+          result: { type: "clarify", missing: ["order"], question: "Подскажите номер заказа." },
+          knownOrder: null,
+        };
+      },
+    },
+  });
+  const create = (authorization: string, accountId: string) => app.inject({
+    url: "/api/store/conversations", method: "POST", headers: { authorization },
+    payload: { accountId },
+  });
+
+  try {
+    assert.equal((await create(`Bearer ${managerToken}`, "verified-account")).statusCode, 401);
+    const first = (await create(`Bearer ${storeToken}`, "verified-account")).json();
+    const other = (await create(`Bearer ${storeToken}`, "another-account")).json();
+    const url = `/api/chat/conversations/${first.id}`;
+    assert.equal((await app.inject({ url, headers: { authorization: `Bearer ${other.token}` } })).statusCode, 404);
+    assert.equal((await app.inject({
+      url: "/api/manager/refund-requests", headers: { authorization: `Bearer ${first.token}` },
+    })).statusCode, 401);
+
+    const send = (payload: { id: string; text: string }) => app.inject({
+      method: "POST", url: `${url}/messages`,
+      headers: { authorization: `Bearer ${first.token}` }, payload,
+    });
+    const message = { id: randomUUID(), text: "Хочу возврат." };
+    const sent = await send(message);
+    assert.equal(sent.statusCode, 200);
+    assert.equal(sent.json().reply.type, "clarify");
+    assert.deepEqual((await send(message)).json(), sent.json());
+    assert.equal((await send({ ...message, text: "Другой текст." })).statusCode, 409);
+    assert.equal((await send({ id: randomUUID(), text: "Понял, спасибо." })).json().reply.type, "awaiting_details");
+    assert.equal(calls, 2);
+  } finally {
+    await app.close();
+    db.close();
+  }
+});
+
+test("competing messages cannot both commit against the same conversation version", () => {
+  const db = openLocalDatabase("unused", ":memory:");
+  const conversations = createConversations(db);
+  try {
+    const { id, token } = conversations.create("account");
+    const message = { id: randomUUID(), text: "Хочу возврат." };
+    const answer = { type: "clarify", missing: ["order"], text: "Уточните номер." } as const;
+    assert.throws(() => conversations.append(id, 0, message, null, false, () => {
+      throw Error("Failed to persist final result");
+    }), /Failed to persist/);
+    assert.equal(conversations.read(id, token)?.version, 0);
+
+    assert.equal(conversations.append(id, 0, message, null, false, () => ({
+      ...answer, missing: [...answer.missing],
+    })).type, "stored");
+
+    const skipped = conversations.append(id, 0, { ...message, id: randomUUID() }, null, false,
+      () => assert.fail("A stale write cannot publish a reply or create a request"));
+    assert.equal(skipped.type, "stale_conversation");
+    assert.equal(conversations.read(id, token)?.turns.length, 1);
+  } finally {
+    db.close();
+  }
+});
