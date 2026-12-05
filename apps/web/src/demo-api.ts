@@ -1,0 +1,83 @@
+export interface DemoCase {
+  id: string;
+  title: string;
+  description: string;
+}
+
+export interface DemoSession {
+  id: string;
+  token: string;
+  messages: string[];
+  handoff: boolean;
+}
+
+export interface ChatReply {
+  type: "clarify" | "awaiting_details" | "submitted" | "transferred" | "refund_status" | "no_action";
+  text?: string;
+  requestId?: string;
+  missing?: string[];
+}
+
+export interface QueueItem {
+  id: string;
+  type: "refund_request" | "manual_handoff";
+  orderId: string | null;
+  requestedKopecks?: number;
+  createdAt: string;
+}
+
+type Line = { lineId: string; title: string; quantity: number | null };
+
+export interface ManagerDetail extends QueueItem {
+  lines?: Line[];
+  facts?: { lines: Line[]; reason: { quote: string } | null } | null;
+  evidence?: { reason: { quote: string } };
+  customerMessages: { id: string; text: string }[];
+  payment?: { id: string; status: string; amountKopecks: number };
+  paymentId?: string;
+  history?: { status: string };
+  missing?: string[];
+}
+
+class ApiError extends Error {
+  constructor(readonly status: number) {
+    super(`HTTP ${status}`);
+  }
+}
+
+export function localError(error: unknown) {
+  if (error instanceof ApiError && error.status === 401) return "Проверьте токен менеджера.";
+  if (error instanceof ApiError && error.status === 404) return "Этот раздел недоступен. Проверьте настройку демо.";
+  return "Запрос не прошёл. Проверьте подключение и повторите.";
+}
+
+async function call<T>(path: string, token: string, body?: object): Promise<T> {
+  const response = await fetch(`/api${path}`, {
+    method: body === undefined ? "GET" : "POST",
+    headers: { Authorization: `Bearer ${token}`, ...(body && { "Content-Type": "application/json" }) },
+    body: body && JSON.stringify(body),
+    signal: AbortSignal.timeout(95_000),
+  });
+  if (!response.ok) throw new ApiError(response.status);
+  return await response.json() as T;
+}
+
+function chatPath(session: DemoSession) {
+  return `/chat/conversations/${encodeURIComponent(session.id)}`;
+}
+
+function queuePath(type: QueueItem["type"]) {
+  return type === "refund_request" ? "refund-requests" : "handoffs";
+}
+
+export const demoApi = {
+  cases: (token: string) => call<{ items: DemoCase[] }>("/manager/demo/cases", token),
+  open: (token: string, caseId: string) => call<DemoSession>("/manager/demo/conversations", token, { caseId }),
+  send: (session: DemoSession, id: string, text: string) =>
+    call<{ reply: ChatReply }>(`${chatPath(session)}/messages`, session.token, { id, text }),
+  handoff: (session: DemoSession) => call<ChatReply>(`${chatPath(session)}/handoff`, session.token, {}),
+  list: (token: string, type: QueueItem["type"]) =>
+    call<{ items: QueueItem[] }>(`/manager/${queuePath(type)}?limit=10`, token),
+  detail: (token: string, type: QueueItem["type"], id: string) =>
+    call<ManagerDetail>(`/manager/${queuePath(type)}/${encodeURIComponent(id)}`, token),
+};

@@ -1,46 +1,134 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed } from "vue";
+import { useDemo } from "./use-demo";
 
-const apiStatus = ref("Проверяем подключение…");
+const {
+  credentials, connected, cases, selected, entries, detail, bubbles, draft, busy, error,
+  running, thread, active, connect, inspect, run, send, handoff,
+} = useDemo();
 
-onMounted(async () => {
-  try {
-    const response = await fetch("/api/health", { signal: AbortSignal.timeout(3_000) });
-    const result = response.ok ? await response.json() : null;
-    apiStatus.value = result?.status === "ok" ? "Сервер подключён" : "Сервер недоступен";
-  } catch {
-    apiStatus.value = "Сервер недоступен";
-  }
-});
+const rubles = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB", maximumFractionDigits: 2 });
+const money = (kopecks: number) => rubles.format(kopecks / 100);
+const shortId = (id: string) => `№${id.slice(0, 8)}`;
+const lines = computed(() => detail.value?.lines ?? detail.value?.facts?.lines ?? []);
+const reason = computed(() => detail.value?.evidence?.reason.quote ?? detail.value?.facts?.reason?.quote);
+const questions = computed(() => bubbles.value.reduce((count, bubble) => (
+  bubble.role === "assistant" ? count + (bubble.text.match(/\?/g)?.length ?? 0) : count
+), 0));
+
+const fieldLabel: Record<string, string> = {
+  order: "номер заказа", product: "товар", quantity: "количество", reason: "причина возврата", intent: "действие",
+};
 </script>
 
 <template>
-  <main>
-    <h1>Заявки на возврат</h1>
-    <p role="status">{{ apiStatus }}</p>
+  <header class="masthead">
+    <div class="mark" aria-hidden="true">↶</div>
+    <div>
+      <h1>Возвраты</h1>
+      <p>Демонстрация работы Alice Flash и ЮKassa MCP</p>
+    </div>
+  </header>
+
+  <main v-if="!connected" class="sign-in">
+    <form class="panel" @submit.prevent="connect">
+      <h2>Открыть демо</h2>
+      <label for="manager-token">Токен менеджера</label>
+      <input id="manager-token" v-model="credentials" type="password" autocomplete="off" required>
+      <button type="submit" class="primary" :disabled="busy">Подключиться</button>
+      <p v-if="error" role="alert" class="error">{{ error }}</p>
+    </form>
+  </main>
+
+  <main v-else class="workspace">
+    <section class="panel scenarios" aria-labelledby="scenario-title">
+      <h2 id="scenario-title">Сценарии</h2>
+      <fieldset>
+        <legend class="visually-hidden">Выберите сценарий</legend>
+        <label v-for="scenario in cases" :key="scenario.id" class="scenario"
+          :class="{ selected: selected === scenario.id }">
+          <input v-model="selected" :value="scenario.id" type="radio" name="scenario" :disabled="busy">
+          <span>
+            <strong>{{ scenario.title }}</strong>
+            <small>{{ scenario.description }}</small>
+          </span>
+        </label>
+      </fieldset>
+      <button type="button" class="primary run" :disabled="!selected || busy" @click="run">
+        {{ busy && running === selected ? "Обработка…" : "Запустить" }}
+      </button>
+    </section>
+
+    <section class="panel chat" aria-labelledby="chat-title">
+      <div class="panel-header">
+        <h2 id="chat-title">Чат с клиентом</h2>
+        <span v-if="bubbles.length" class="count">{{ questions }} уточн.</span>
+      </div>
+      <div ref="thread" class="thread" aria-live="polite" role="log">
+        <p v-if="!bubbles.length" class="empty">Запустите сценарий, чтобы увидеть переписку.</p>
+        <div v-for="bubble in bubbles" :key="bubble.id" class="bubble" :class="bubble.role">
+          <small>{{ bubble.role === "customer" ? "Клиент" : "Алиса" }}</small>
+          <p>{{ bubble.text }}</p>
+        </div>
+        <p v-if="busy && bubbles.length" class="pending" role="status">Обрабатываем обращение…</p>
+      </div>
+      <p v-if="error" role="alert" class="error">{{ error }}</p>
+      <form v-if="active" class="composer" @submit.prevent="send">
+        <label class="visually-hidden" for="message">Сообщение клиента</label>
+        <input id="message" v-model="draft" placeholder="Сообщение клиента" maxlength="8000" :disabled="busy">
+        <button class="primary" type="submit" :disabled="busy || !draft.trim()">Отправить</button>
+      </form>
+      <button v-if="active" type="button" class="ghost" :disabled="busy" @click="handoff">Позвать менеджера</button>
+    </section>
+
+    <section class="panel manager" aria-labelledby="manager-title">
+      <div class="panel-header">
+        <h2 id="manager-title">Очередь менеджера</h2>
+        <span class="count">{{ entries.length }}</span>
+      </div>
+      <p v-if="!entries.length" class="empty">Здесь появятся заявки и обращения.</p>
+      <ul v-else class="queue">
+        <li v-for="entry in entries" :key="entry.id">
+          <button type="button" class="entry" :class="{ selected: detail?.id === entry.id }"
+            @click="inspect(entry.type, entry.id)">
+            <span>
+              <strong>{{ entry.type === "refund_request" ? "Заявка на возврат" : "Нужен менеджер" }}</strong>
+              <small>{{ entry.orderId ?? "Заказ уточняется" }} · {{ shortId(entry.id) }}</small>
+            </span>
+            <span v-if="entry.requestedKopecks !== undefined">{{ money(entry.requestedKopecks) }}</span>
+          </button>
+        </li>
+      </ul>
+
+      <article v-if="detail" class="card">
+        <div class="panel-header">
+          <h3>{{ detail.type === "refund_request" ? "Заявка на возврат" : "Обращение" }}</h3>
+          <span class="state">На проверке</span>
+        </div>
+        <p class="order">{{ shortId(detail.id) }}<template v-if="detail.orderId"> · {{ detail.orderId }}</template></p>
+        <ul v-if="lines.length" class="lines">
+          <li v-for="line in lines" :key="line.lineId">
+            <span>{{ line.title }}</span><span>{{ line.quantity === null ? "Количество уточняется" : line.quantity + ' шт.' }}</span>
+          </li>
+        </ul>
+        <p v-if="reason"><strong>Причина</strong> {{ reason }}</p>
+        <p v-if="detail.missing?.length"><strong>Нужно уточнить</strong> {{ detail.missing.map(field => fieldLabel[field] ?? field).join(", ") }}</p>
+        <div v-if="detail.payment" class="payment">
+          <strong>ЮKassa MCP</strong>
+          <p>{{ detail.payment.status === "succeeded" ? "Оплата подтверждена" : "Оплата требует проверки" }} · {{ money(detail.payment.amountKopecks) }}</p>
+          <p v-if="detail.history?.status === 'unavailable'">История возвратов требует сверки в кабинете.</p>
+        </div>
+        <div v-if="detail.requestedKopecks !== undefined" class="total">
+          <span>К возврату</span><strong>{{ money(detail.requestedKopecks) }}</strong>
+        </div>
+        <details v-if="detail.customerMessages.length">
+          <summary>Переписка клиента</summary>
+          <p v-for="message in detail.customerMessages" :key="message.id">{{ message.text }}</p>
+        </details>
+        <p v-if="detail.payment || detail.paymentId"><strong>ID платежа</strong> <code>{{ detail.payment?.id ?? detail.paymentId }}</code></p>
+        <a v-if="detail.payment || detail.paymentId" class="primary link"
+          href="https://yookassa.ru/my/payments" target="_blank" rel="noopener noreferrer">Перейти в ЮKassa ↗</a>
+      </article>
+    </section>
   </main>
 </template>
-
-<style>
-:root {
-  color: #182638;
-  background: #f6f7fa;
-  font-family: system-ui, sans-serif;
-}
-
-main {
-  max-width: 44rem;
-  margin: 4rem auto;
-  padding: 0 1.5rem;
-}
-
-h1 {
-  font-size: clamp(1.8rem, 6vw, 3rem);
-  line-height: 1.1;
-  margin: 0 0 1rem;
-}
-
-p {
-  color: #42526a;
-}
-</style>
